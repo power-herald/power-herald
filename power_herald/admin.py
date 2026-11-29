@@ -1,5 +1,7 @@
 # src/admin.py
+import datetime
 import logging
+import re
 
 from aiogram import Router, types, F
 from aiogram.filters import Command
@@ -11,7 +13,7 @@ from power_herald.config import get_config
 from power_herald.messages import bot_greeting, get_message
 from power_herald.generator import set_generator_state
 from power_herald.notify import generator_notification_message
-from power_herald.state_store import latest_state
+from power_herald.state_store import latest_change, latest_state
 
 config = get_config()
 engine = create_engine(config.db_url, **config.db_engine_options)
@@ -382,6 +384,26 @@ async def generator_cmd(message: types.Message):
         _log_command_warning(message, "/generator", "generator is private-chat only")
         await message.answer(get_message("admin.error.generator_private_only"))
         return
+    args = message.text.split()
+    if len(args) > 1:
+        if len(args) > 3 or args[1] not in ("start", "pause", "stop"):
+            _log_command_warning(message, "/generator", "invalid generator command")
+            await message.answer(get_message("bot.usage.generator"))
+            return
+        timestamp = None
+        if len(args) == 3:
+            timestamp = _generator_time(args[2], config.now())
+            if timestamp is None:
+                _log_command_warning(message, "/generator", "invalid generator time")
+                await message.answer(get_message("bot.usage.generator"))
+                return
+        await _generator_state_cmd(
+            message,
+            StateChangeType.ONLINE if args[1] == "start" else StateChangeType.OFFLINE,
+            maintenance_pause=args[1] == "pause",
+            timestamp=timestamp,
+        )
+        return
     session = Session()
     chat = session.query(Chat).filter_by(chat_id=str(message.chat.id), enabled=True).first()
     source = session.query(PowerSource).filter_by(
@@ -405,10 +427,38 @@ async def generator_cmd(message: types.Message):
     )
 
 
+def _generator_time(value: str, now: datetime.datetime) -> datetime.datetime | None:
+    if not re.fullmatch(r"[0-9]{2}:[0-9]{2}", value):
+        return None
+    try:
+        clock = datetime.time.fromisoformat(value)
+    except ValueError:
+        return None
+    timezone = config.timezone
+    now_utc = now.astimezone(datetime.timezone.utc)
+    local_now = now.astimezone(timezone)
+    candidates = []
+    for days_ago in (0, 1):
+        date = local_now.date() - datetime.timedelta(days=days_ago)
+        for fold in (0, 1):
+            candidate = datetime.datetime.combine(date, clock, tzinfo=timezone).replace(fold=fold)
+            utc = candidate.astimezone(datetime.timezone.utc)
+            if utc <= now_utc and utc.astimezone(timezone).replace(tzinfo=None) == candidate.replace(tzinfo=None):
+                candidates.append((utc, candidate))
+    if not candidates:
+        return None
+    candidate = max(candidates, key=lambda item: item[0])[1]
+    alternate = candidate.replace(fold=1 - candidate.fold)
+    if alternate.utcoffset() != candidate.utcoffset():
+        return None
+    return candidate
+
+
 async def _generator_state_cmd(
     message: types.Message,
     state: StateChangeType,
     maintenance_pause: bool = False,
+    timestamp: datetime.datetime | None = None,
 ):
     if maintenance_pause:
         command = "/generator pause"
@@ -423,13 +473,36 @@ async def _generator_state_cmd(
         type=PowerSourceType.MANUAL,
         enabled=True,
     ).first()
-    session.close()
     if not chat or not source:
+        session.close()
         _log_command_warning(message, command, "not authorized or generator source unavailable")
         response_message = get_message("admin.error.not_authorized") if not chat else get_message("admin.error.generator_not_found")
         await message.answer(response_message)
         return
-    timestamp = config.now()
+    if timestamp is not None:
+        previous_state = latest_state(session, source.id, stable_only=True)
+        previous_change = latest_change(session, source.id, stable_only=True)
+        previous_times = [
+            value for value in (
+                previous_state.last_updated_at if previous_state else None,
+                previous_change.timestamp if previous_change else None,
+            ) if value is not None
+        ]
+        timestamp_utc = timestamp.astimezone(datetime.timezone.utc)
+        for previous in previous_times:
+            if previous.tzinfo is None or previous.utcoffset() is None:
+                previous = previous.replace(tzinfo=config.timezone)
+            if (
+                timestamp_utc < previous.astimezone(datetime.timezone.utc)
+                or timestamp.astimezone(config.timezone).replace(tzinfo=None)
+                < previous.astimezone(config.timezone).replace(tzinfo=None)
+            ):
+                session.close()
+                _log_command_warning(message, command, "time precedes latest generator state")
+                await message.answer(get_message("admin.error.generator_time_before_state"))
+                return
+    session.close()
+    timestamp = timestamp if timestamp is not None else config.now()
     changed = await set_generator_state(
         source.id,
         state,
@@ -440,7 +513,7 @@ async def _generator_state_cmd(
         with Session() as session:
             source = session.query(PowerSource).filter_by(id=source.id).first()
             if source is None:
-                logger.error("Generator source %s disappeared after its state changed", source_id)
+                logger.error("Generator source %s disappeared after its state changed", chat.source_id)
                 await message.answer(get_message("admin.error.generator_not_found"))
                 return
             status = generator_notification_message(

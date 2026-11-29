@@ -366,7 +366,10 @@ The API source sends `Authorization: token github_pat_YOUR_TOKEN_HERE`. Use a to
 - `/maintenance <source_id|global> <on|off> [comment]` - Toggle maintenance mode
 - `/emergency <on|off> [comment]` - Toggle global emergency mode (disables scheduled-outage features: schedule messages and next outage hints) and notify all enabled chats
 - `/publish_schedule` - Publish the current outage schedule now, even if unchanged (admin only)
-- `Start Generator` / `Stop Generator` - Control the generator from an activated chat
+- `Start Generator` / `Pause Generator` / `Stop Generator` - Control the generator from an activated private chat
+- `/generator` - Show generator status; `/generator <start|pause|stop> [HH:MM]` changes its state. The optional time is the most recent occurrence in the configured timezone (today or yesterday) and must not precede the latest recorded state. Ambiguous times during the daylight-saving fall-back are rejected. Without a time, the current time is used.
+
+Custom locale files must also define `bot.usage.generator` and `admin.error.generator_time_before_state` as shown in `locale.yaml`.
 
 ### Power Source Types
 

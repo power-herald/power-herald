@@ -1,18 +1,26 @@
 import datetime as dt
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 with patch("sqlalchemy.create_engine"), patch("aiogram.Bot"):
     from power_herald.admin import (
         _activation_requested_message,
         _generator_state_cmd,
+        _generator_time,
         generator_cmd,
         pause_generator_cmd,
         start_generator_cmd,
         stop_generator_cmd,
     )
 from power_herald.messages import get_message
-from power_herald.models import Chat, PowerSource, PowerSourceType, StateChangeType
+from power_herald.models import (
+    Base, Chat, GeneratorSource, Period, PowerSource, PowerSourceType,
+    SourceState, StateChange, StateChangeType,
+)
 
 
 class ActivationRequestedMessageTests(unittest.TestCase):
@@ -49,6 +57,7 @@ class GeneratorCommandTests(unittest.IsolatedAsyncioTestCase):
         message = Mock()
         message.chat.id = 123
         message.chat.type = "private"
+        message.text = "/generator"
         message.answer = AsyncMock()
         keyboard = object()
 
@@ -158,3 +167,108 @@ class GeneratorControlHandlerTests(unittest.IsolatedAsyncioTestCase):
             False,
         )
         message.answer.assert_awaited_once_with("notification", reply_markup=keyboard)
+
+
+class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(self.engine)
+        self.sessions = sessionmaker(bind=self.engine)
+        self.now = dt.datetime(2026, 1, 2, 0, 30, tzinfo=ZoneInfo("Europe/Kyiv"))
+        with self.sessions() as session:
+            session.add_all([
+                PowerSource(
+                    id=7, name="Generator", type=PowerSourceType.MANUAL,
+                    enabled=True, is_generator=True,
+                    generator=GeneratorSource(work_duration_minutes=60, maintenance_duration_minutes=30),
+                ),
+                Chat(chat_id="123", source_id=7, enabled=True, is_private=True),
+            ])
+            session.commit()
+        self.patches = [
+            patch("power_herald.admin.Session", self.sessions),
+            patch("power_herald.generator.Session", self.sessions),
+            patch("power_herald.admin.config.now", return_value=self.now),
+            patch("power_herald.generator.notify_state_change", new_callable=AsyncMock),
+        ]
+        for item in self.patches:
+            item.start()
+
+    def tearDown(self):
+        for item in reversed(self.patches):
+            item.stop()
+        self.engine.dispose()
+
+    async def command(self, text, chat_type="private"):
+        message = Mock()
+        message.text = text
+        message.chat.id = 123
+        message.chat.type = chat_type
+        message.answer = AsyncMock()
+        await generator_cmd(message)
+        return message
+
+    async def test_timed_transitions_update_records_and_notifications(self):
+        message = await self.command("/generator start 23:45")
+        self.assertIn("00:50 - 01:20", message.answer.await_args.args[0])
+        message = await self.command("/generator pause 00:15")
+        self.assertIn("30 хв.", message.answer.await_args.args[0])
+        self.assertIn("00:50", message.answer.await_args.args[0])
+        notify = self.patches[-1].target.notify_state_change
+        self.assertEqual(notify.await_count, 2)
+        notify.assert_awaited_with(
+            7, StateChangeType.OFFLINE,
+            dt.datetime(2026, 1, 2, 0, 15, tzinfo=self.now.tzinfo),
+            maintenance_pause=True,
+        )
+        with self.sessions() as session:
+            changes = session.query(StateChange).order_by(StateChange.id).all()
+            states = session.query(SourceState).order_by(SourceState.id).all()
+            periods = session.query(Period).order_by(Period.id).all()
+            self.assertEqual([x.timestamp for x in changes], [
+                dt.datetime(2026, 1, 1, 23, 45), dt.datetime(2026, 1, 2, 0, 15),
+            ])
+            self.assertEqual([x.last_updated_at for x in states], [x.timestamp for x in changes])
+            self.assertEqual(periods[0].finished_at, changes[1].timestamp)
+            self.assertEqual(periods[1].started_at, changes[1].timestamp)
+
+    async def test_stop_without_time_uses_now(self):
+        await self.command("/generator start 00:00")
+        message = await self.command("/generator stop")
+        self.assertIn("30 хв.", message.answer.await_args.args[0])
+        with self.sessions() as session:
+            self.assertEqual(
+                session.query(StateChange).order_by(StateChange.id.desc()).first().timestamp,
+                self.now.replace(tzinfo=None),
+            )
+
+    async def test_rejects_bad_input_and_time_before_last_transition(self):
+        await self.command("/generator start 00:10")
+        for text, expected in (
+            ("/generator stop 00:05", "admin.error.generator_time_before_state"),
+            ("/generator stop 24:00", "bot.usage.generator"),
+            ("/generator stop 9:00", "bot.usage.generator"),
+            ("/generator stop 00:20 extra", "bot.usage.generator"),
+            ("/generator invalid 00:20", "bot.usage.generator"),
+        ):
+            with self.subTest(text=text):
+                message = await self.command(text)
+                message.answer.assert_awaited_once_with(get_message(expected))
+        with self.sessions() as session:
+            self.assertEqual(session.query(StateChange).count(), 1)
+
+    async def test_group_cannot_control_generator(self):
+        message = await self.command("/generator start 00:15", "group")
+        message.answer.assert_awaited_once_with(get_message("admin.error.generator_private_only"))
+        with self.sessions() as session:
+            self.assertEqual(session.query(StateChange).count(), 0)
+
+    def test_dst_ambiguous_time_is_rejected_and_nonexistent_time_uses_yesterday(self):
+        zone = ZoneInfo("Europe/Kyiv")
+        now = dt.datetime(2026, 10, 25, 3, 45, tzinfo=zone, fold=1)
+        self.assertIsNone(_generator_time("03:30", now))
+        now = now.replace(fold=0)
+        self.assertIsNone(_generator_time("03:30", now))
+        now = dt.datetime(2026, 3, 29, 4, 30, tzinfo=zone)
+        result = _generator_time("03:30", now)
+        self.assertEqual(result.date(), dt.date(2026, 3, 28))

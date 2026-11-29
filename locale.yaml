@@ -6,6 +6,7 @@ bot:
     subscribe: "Usage: /subscribe <chat_id> <source_id>"
     maintenance: "Usage: /maintenance <source_id|global> <on|off> [comment]"
     emergency: "Usage: /emergency <on|off> [comment]"
+    generator: "Usage: /generator [start|pause|stop [HH:MM]]. Ambiguous daylight-saving times are not supported."
 
 admin:
   error:
@@ -17,6 +18,7 @@ admin:
     no_chats: "No chats found."
     generator_private_only: "Generator control is available only in private chats."
     generator_not_found: "Generator source not found."
+    generator_time_before_state: "Generator time must not be earlier than the latest recorded state."
     schedule_update_failed: "Failed to update the outage schedule."
   activation_requested: "Activation requested for chat [{chat_id}] {title} for source [{source_id}] {source_name}."
   activation_requested_without_source: "Activation requested for chat [{chat_id}] {title}."

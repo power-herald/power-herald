@@ -44,9 +44,13 @@ Devices send their power state to this endpoint. Used for active monitoring wher
 
 ## Generator Control
 
-Generator state is controlled from the localized `Start Generator` and `Stop Generator`
-buttons shown to activated chats. Each transition notifies subscribed, enabled chats and records
-the generator maintenance window.
+Generator state is controlled from the localized start, pause, and stop buttons shown to
+activated private chats, or with `/generator <start|pause|stop> [HH:MM]`. Without a time,
+the current time is used. A supplied time is the most recent occurrence in the configured
+timezone (today or yesterday) and must not precede the latest recorded state.
+Ambiguous times during the daylight-saving fall-back are rejected.
+`/generator` without arguments displays the current status. Each transition notifies
+subscribed, enabled chats and records the generator maintenance window.
 
 ---
 
