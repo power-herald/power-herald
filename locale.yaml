@@ -79,7 +79,7 @@ notification:
   outage:
     next_online: "⏭ З'явиться о {start}"
     next_offline: "⏭ Зникне о {start}"
-    reminder: "⏰ Світло зникне за {duration}, відповідно графіку о {start}."
+    reminder: "⏰ Світло зникне за {duration}, за графіком о {start}."
   emergency:
     enabled: "⚠️ Задіяно екстрені/аварійні відключення. Графіки не діють."
     disabled: "⚠️ Скасовано екстрені/аварійні відключення. Графіки знову діють."
@@ -94,7 +94,7 @@ schedule:
   no_outages_today: "❎ Без відключень на сьогодні.\n{name}, {date}."
   no_outages_tomorrow: "❎ Без відключень на завтра.\n{name}, {date}."
   unspecified_today: "⚠️ Графік відключень на *сьогодні* невідомий, діють стабілізаційні відключення.\n{name}, {date}."
-  unspecified_tomorrow: "⚠️ Графік відключень на *завтра* невідомий, діють стабілізаційні відключення.\n{name}, {date}."
+  unspecified_tomorrow: "⚠️ Графік відключень на *завтра* ще не сформовано, діють стабілізаційні відключення.\n{name}, {date}."
   summary: "\nЗагалом:\n○ {total_offline} без світла,\n◉ {total_online} зі світлом."
 
 weekly_stats:
