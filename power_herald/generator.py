@@ -4,7 +4,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy import create_engine
 from power_herald.config import get_config, round_datetime_to_interval
 from power_herald.lifecycle import use_stop_event
-from power_herald.messages import format_duration, get_message
+from power_herald.messages import append_notification_timestamp, format_duration, get_message
 from power_herald.models import Chat, GeneratorStopNotification, PowerSource, PowerSourceType, StateChangeType
 from power_herald.notify import bot, notify_state_change
 from power_herald.state_store import latest_change, latest_state, record_change, record_state
@@ -70,6 +70,7 @@ async def send_stop_reminders() -> None:
                     source_name=source.name,
                     duration=format_duration(remaining),
                 )
+                message = append_notification_timestamp(message, now, timezone=config.timezone)
                 try:
                     await bot.send_message(chat.chat_id, message, message_thread_id=chat.thread_id)
                 except TelegramAPIError:

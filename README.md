@@ -308,7 +308,9 @@ is sent with the remaining time if the outage has not started. Successful sends
 are recorded per chat, group, and start time; a crash between sending and
 recording can cause a duplicate. Run `./ph-cli db restore` after upgrading to
 create the reminder table. Custom locale files must define
-`notification.outage.reminder` with `{duration}` and `{start}`.
+`notification.outage.reminder` with `{duration}` and `{start}`. Notification
+messages end with the localized `notification.timestamp` value, which supports
+`{time}` and `{date}`.
 
 Set `generator.stop_reminder` to a duration such as `15m` to notify enabled
 private chats assigned to a running generator before its rounded maintenance

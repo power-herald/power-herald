@@ -130,6 +130,7 @@ async def send_weekly_statistics_once(reference_date: dt.date) -> bool:
                     week_start.isoformat(),
                     (week_end - dt.timedelta(days=1)).isoformat(),
                     days,
+                    now,
                 )
                 subscriptions = session.query(Subscription).filter_by(source_id=source.id, enabled=True).all()
                 chats = [

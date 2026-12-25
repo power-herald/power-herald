@@ -66,6 +66,35 @@ def format_clock(value: str) -> str:
     return create_message("time", hours=f"{int(hours):02d}", minutes=f"{int(minutes):02d}")
 
 
+def format_timestamp(
+    value: datetime.datetime,
+    timezone: datetime.tzinfo | None = None,
+) -> str:
+    timezone = timezone or get_config().timezone
+    if value.tzinfo is None or value.utcoffset() is None:
+        value = value.replace(tzinfo=timezone)
+    else:
+        value = value.astimezone(timezone)
+    return create_message(
+        "notification.timestamp",
+        time=format_clock(value.strftime("%H:%M")),
+        date=format_date(value.date()),
+    )
+
+
+def append_notification_timestamp(
+    message: str,
+    timestamp: datetime.datetime,
+    *,
+    markdown_v2: bool = False,
+    timezone: datetime.tzinfo | None = None,
+) -> str:
+    suffix = format_timestamp(timestamp, timezone)
+    if markdown_v2:
+        suffix = _escape_markdown_v2(suffix)
+    return f"{message}\n{suffix}"
+
+
 def _clock_delta(start: str, end: str) -> datetime.timedelta:
     def minutes(value: str) -> int:
         hours, mins = value.split(":")[:2]
@@ -109,7 +138,8 @@ def state_change_message(
     source_name: str,
     source_description: str | None,
     state: str,
-    duration: datetime.timedelta | None = None
+    duration: datetime.timedelta | None = None,
+    timestamp: datetime.datetime | None = None,
 ) -> str:
     state_key = state.lower()
     message_key = f"notification.source.{state_key}"
@@ -117,7 +147,8 @@ def state_change_message(
     if duration:
         duration_key = f"notification.source.{state_key}_duration"
         parts.append(get_message(duration_key, duration=format_duration(duration)))
-    return "\n".join(parts)
+    message = "\n".join(parts)
+    return append_notification_timestamp(message, timestamp) if timestamp else message
 
 
 def generator_state_change_message(
@@ -128,6 +159,7 @@ def generator_state_change_message(
     maintenance_window: tuple[str, str] | None = None,
     next_working_window: str | None = None,
     maintenance_duration: datetime.timedelta | None = None,
+    timestamp: datetime.datetime | None = None,
 ) -> str:
     state_key = state.lower()
     message_state_key = "paused" if maintenance_duration is not None else state_key
@@ -149,7 +181,8 @@ def generator_state_change_message(
         ))
     if next_working_window:
         parts.append(get_message("notification.generator.next_working_window", start=format_clock(next_working_window)))
-    return "\n".join(parts)
+    message = "\n".join(parts)
+    return append_notification_timestamp(message, timestamp) if timestamp else message
 
 
 def group_state_change_message(
@@ -157,6 +190,7 @@ def group_state_change_message(
     group_description: str | None,
     state: str,
     source_durations: list[tuple[str, datetime.timedelta | None]],
+    timestamp: datetime.datetime | None = None,
 ) -> str:
     state_key = state.lower()
     message_key = f"notification.group.{state_key}"
@@ -174,7 +208,8 @@ def group_state_change_message(
             message_key,
             duration=format_duration(datetime.timedelta(minutes=common_duration_minutes)),
         ))
-        return "\n".join(parts)
+        message = "\n".join(parts)
+        return append_notification_timestamp(message, timestamp) if timestamp else message
 
     for source_name, duration in source_durations:
         if duration:
@@ -183,7 +218,8 @@ def group_state_change_message(
         else:
             message_key = f"notification.group.{state_key}_source"
             parts.append(get_message(message_key, source_name=source_name))
-    return "\n".join(parts)
+    message = "\n".join(parts)
+    return append_notification_timestamp(message, timestamp) if timestamp else message
 
 
 def schedule_message(
@@ -201,9 +237,11 @@ def schedule_message(
     as_of = as_of or get_config().now()
     if not outages and unspecified:
         key = "schedule.unspecified_today" if today else "schedule.unspecified_tomorrow"
-        return _escape_markdown_v2(get_message(key, date=format_date(date), name=name))
+        message = _escape_markdown_v2(get_message(key, date=format_date(date), name=name))
+        return append_notification_timestamp(message, as_of, markdown_v2=True)
     if not outages:
-        return _escape_markdown_v2(get_message(empty_key, date=format_date(date), name=name))
+        message = _escape_markdown_v2(get_message(empty_key, date=format_date(date), name=name))
+        return append_notification_timestamp(message, as_of, markdown_v2=True)
 
     lines = [_escape_markdown_v2(get_message(title_key, date=format_date(date), name=name))]
     totals = {"offline": datetime.timedelta(), "online": datetime.timedelta()}
@@ -227,7 +265,7 @@ def schedule_message(
         total_offline=format_duration(totals["offline"]),
         total_online=format_duration(totals["online"]),
     )))
-    return "\n".join(lines)
+    return append_notification_timestamp("\n".join(lines), as_of, markdown_v2=True)
 
 
 def schedule_message_from_json(
@@ -252,6 +290,7 @@ def weekly_statistics_message(
     week_start: str,
     week_end: str,
     days: list[tuple[list[str], datetime.timedelta]],
+    timestamp: datetime.datetime | None = None,
 ) -> str:
     weekdays = _locale_value("weekly_stats.weekdays")
     chart = _locale_value("weekly_stats.chart")
@@ -281,4 +320,5 @@ def weekly_statistics_message(
         total_online=format_duration(total_online),
     )
     lines.append(_escape_markdown_v2(summary))
-    return "\n".join(lines)
+    message = "\n".join(lines)
+    return append_notification_timestamp(message, timestamp, markdown_v2=True) if timestamp else message

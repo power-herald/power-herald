@@ -9,7 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from power_herald.config import get_config
 from power_herald.emergency import is_emergency
 from power_herald.lifecycle import use_stop_event
-from power_herald.messages import format_clock, format_duration, get_message
+from power_herald.messages import append_notification_timestamp, format_clock, format_duration, get_message
 from power_herald.models import Chat, Outage, OutageReminderNotification
 from power_herald.notify import bot
 from power_herald.outage_data import day_outages, is_unspecified
@@ -88,6 +88,7 @@ async def send_outage_reminders() -> None:
                 duration=format_duration(remaining + dt.timedelta(seconds=30)),
                 start=format_clock(start.strftime("%H:%M")),
             )
+            message = append_notification_timestamp(message, now, timezone=config.timezone)
             try:
                 await bot.send_message(chat.chat_id, message, message_thread_id=chat.thread_id)
             except TelegramAPIError:

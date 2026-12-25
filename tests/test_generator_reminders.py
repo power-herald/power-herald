@@ -67,7 +67,9 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
         self.now += dt.timedelta(minutes=1)
         await send_stop_reminders()
         self.bot.send_message.assert_awaited_once_with(
-            "101", "За 15 хв. необхідно зупинити генератор Generator на технічну перерву.",
+            "101",
+            "За 15 хв. необхідно зупинити генератор Generator на технічну перерву.\n"
+            "🕒 08:45, 01.01.2026",
             message_thread_id=None,
         )
         await send_stop_reminders()
@@ -119,9 +121,11 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
                 self.bot.send_message.reset_mock()
                 self.now = deadline - dt.timedelta(seconds=seconds)
                 await send_stop_reminders()
+                timestamp = self.now.strftime("%H:%M, %d.%m.%Y")
                 self.bot.send_message.assert_awaited_once_with(
                     "101",
-                    f"За {expected} необхідно зупинити генератор Generator на технічну перерву.",
+                    f"За {expected} необхідно зупинити генератор Generator на технічну перерву."
+                    f"\n🕒 {timestamp}",
                     message_thread_id=None,
                 )
 

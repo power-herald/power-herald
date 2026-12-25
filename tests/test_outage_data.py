@@ -581,13 +581,21 @@ class AutomaticEmergencyTests(unittest.IsolatedAsyncioTestCase):
             ])
             session.commit()
         bot = Mock(send_message=AsyncMock())
-        with patch("power_herald.emergency.Session", sessions):
+        config = Mock(
+            now=Mock(return_value=dt.datetime(2026, 1, 2, 12, 30, tzinfo=dt.timezone.utc)),
+            timezone=dt.timezone.utc,
+        )
+        with patch("power_herald.emergency.Session", sessions), patch(
+            "power_herald.emergency.config", config
+        ):
             await broadcast_emergency(bot, True, "details")
             await broadcast_emergency(bot, False)
         self.assertEqual(bot.send_message.await_args_list, [
             call("enabled", f"{get_message('notification.emergency.enabled')}\n"
-                 f"{get_message('notification.emergency.comment', comment='details')}", message_thread_id=42),
-            call("enabled", get_message("notification.emergency.disabled"), message_thread_id=42),
+                 f"{get_message('notification.emergency.comment', comment='details')}\n"
+                 "🕒 12:30, 02.01.2026", message_thread_id=42),
+            call("enabled", f"{get_message('notification.emergency.disabled')}\n"
+                 "🕒 12:30, 02.01.2026", message_thread_id=42),
         ])
 
 

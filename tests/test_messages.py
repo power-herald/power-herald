@@ -2,6 +2,7 @@ import datetime as dt
 import unittest
 
 from power_herald.messages import (
+    append_notification_timestamp,
     generator_state_change_message,
     group_state_change_message,
     schedule_message,
@@ -21,6 +22,7 @@ class ScheduleMessageTests(unittest.TestCase):
 
         self.assertIn("*сьогодні*", message)
         self.assertNotIn("**сьогодні**", message)
+        self.assertTrue(message.endswith("🕒 00:00, 20\\.11\\.2026"))
 
 
 class WeeklyStatisticsMessageTests(unittest.TestCase):
@@ -32,6 +34,30 @@ class WeeklyStatisticsMessageTests(unittest.TestCase):
 
         self.assertIn("○ 1 год\\. без світла,", message)
         self.assertIn("◉ 6 дн\\. 23 год\\. зі світлом\\.", message)
+
+    def test_report_includes_markdown_v2_timestamp(self):
+        days = [([], dt.timedelta()) for _ in range(7)]
+
+        message = weekly_statistics_message(
+            "source",
+            "2026-11-16",
+            "2026-11-22",
+            days,
+            dt.datetime(2026, 11, 23, 8, 5),
+        )
+
+        self.assertTrue(message.endswith("🕒 08:05, 23\\.11\\.2026"))
+
+
+class NotificationTimestampTests(unittest.TestCase):
+    def test_timestamp_is_appended_in_configured_timezone(self):
+        message = append_notification_timestamp(
+            "message",
+            dt.datetime(2026, 1, 1, 7, 5, tzinfo=dt.timezone.utc),
+            timezone=dt.timezone(dt.timedelta(hours=2)),
+        )
+
+        self.assertEqual(message, "message\n🕒 09:05, 01.01.2026")
 
 
 class GeneratorStateChangeMessageTests(unittest.TestCase):
