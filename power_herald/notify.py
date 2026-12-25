@@ -67,14 +67,14 @@ def generator_notification_message(
     timestamp: datetime.datetime,
     maintenance_pause: bool = False,
 ) -> str:
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        timestamp = timestamp.replace(tzinfo=config.timezone)
+    else:
+        timestamp = timestamp.astimezone(config.timezone)
     maintenance_window = None
     next_working_window = None
     maintenance_duration = None
     if source.generator is not None:
-        if timestamp.tzinfo is None or timestamp.utcoffset() is None:
-            timestamp = timestamp.replace(tzinfo=config.timezone)
-        else:
-            timestamp = timestamp.astimezone(config.timezone)
         if state == StateChangeType.ONLINE:
             maint_start = round_datetime_to_interval(
                 timestamp + datetime.timedelta(minutes=source.generator.work_duration_minutes),
@@ -111,6 +111,7 @@ def generator_notification_message(
         maintenance_window,
         next_working_window,
         maintenance_duration,
+        event_time=format_clock(timestamp.strftime("%H:%M")),
     )
 
 

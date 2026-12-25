@@ -41,12 +41,14 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
     def test_started_includes_maintenance_window(self):
         message, round_time = self._message(StateChangeType.ONLINE)
 
+        self.assertTrue(message.startswith("⚠️ Запущено Generator о 10:00"))
         self.assertIn("⏱ Технічна перерва 09:00 - 09:30", message)
         self.assertEqual(round_time.call_count, 2)
 
     def test_paused_includes_maintenance_duration_and_next_working_window(self):
         message, round_time = self._message(StateChangeType.OFFLINE, maintenance_pause=True)
 
+        self.assertTrue(message.startswith("⚠️ Технічна перерва Generator о 10:00"))
         self.assertIn("⏱ Технічна перерва: 30 хв.", message)
         self.assertIn("⏱ Кінець технічної перерви 09:00", message)
         self.assertEqual(round_time.call_count, 1)
@@ -59,5 +61,6 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
 
         message, round_time = self._message(StateChangeType.OFFLINE, period=period)
 
+        self.assertTrue(message.startswith("⚠️ Зупинено Generator о 10:00"))
         self.assertIn("⏱ Працював: 2 год.", message)
         round_time.assert_not_called()

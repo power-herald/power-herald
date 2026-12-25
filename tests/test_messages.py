@@ -68,19 +68,22 @@ class GeneratorStateChangeMessageTests(unittest.TestCase):
             "offline",
             maintenance_duration=dt.timedelta(minutes=90),
             next_working_window="12:30",
+            event_time="11:00",
         )
 
         self.assertEqual(
             message,
-            "⚠️ Технічна пауза генератора (generator)\n"
+            "⚠️ Технічна перерва generator о 11:00\n"
             "⏱ Технічна перерва: 1 год. 30 хв.\n"
             "⏱ Кінець технічної перерви 12:30",
         )
 
     def test_stop_does_not_mention_maintenance(self):
-        message = generator_state_change_message("generator", None, "offline")
+        message = generator_state_change_message(
+            "generator", None, "offline", event_time="11:00"
+        )
 
-        self.assertEqual(message, "⚠️ Генератор зупинено (generator)")
+        self.assertEqual(message, "⚠️ Зупинено generator о 11:00")
 
 
 class GroupStateChangeMessageTests(unittest.TestCase):
