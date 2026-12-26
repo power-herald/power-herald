@@ -22,7 +22,7 @@ class ScheduleMessageTests(unittest.TestCase):
 
         self.assertIn("*сьогодні*", message)
         self.assertNotIn("**сьогодні**", message)
-        self.assertTrue(message.endswith("🕒 00:00, 20\\.11\\.2026"))
+        self.assertTrue(message.endswith("\n\n_00:00, 20\\.11\\.2026_"))
 
 
 class WeeklyStatisticsMessageTests(unittest.TestCase):
@@ -46,7 +46,7 @@ class WeeklyStatisticsMessageTests(unittest.TestCase):
             dt.datetime(2026, 11, 23, 8, 5),
         )
 
-        self.assertTrue(message.endswith("🕒 08:05, 23\\.11\\.2026"))
+        self.assertTrue(message.endswith("\n\n_08:05, 23\\.11\\.2026_"))
 
 
 class NotificationTimestampTests(unittest.TestCase):
@@ -57,7 +57,7 @@ class NotificationTimestampTests(unittest.TestCase):
             timezone=dt.timezone(dt.timedelta(hours=2)),
         )
 
-        self.assertEqual(message, "message\n🕒 09:05, 01.01.2026")
+        self.assertEqual(message, "message\n\n_09:05, 01.01.2026_")
 
 
 class GeneratorStateChangeMessageTests(unittest.TestCase):

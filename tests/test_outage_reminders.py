@@ -63,8 +63,8 @@ class OutageReminderTests(unittest.IsolatedAsyncioTestCase):
         await send_outage_reminders()
         await send_outage_reminders()
         self.bot.send_message.assert_awaited_once_with(
-            "101", "⏰ Світло зникне через 10 хв., за графіком о 10:00.\n"
-                   "🕒 09:50, 01.01.2026",
+            "101", "⏰ Світло зникне через 10 хв., за графіком о 10:00.\n\n"
+                   "_09:50, 01.01.2026_",
             message_thread_id=42,
         )
         with self.sessions() as session:
