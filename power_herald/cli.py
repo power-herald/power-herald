@@ -367,6 +367,8 @@ def apply_source_type_values(source: PowerSource, arguments: argparse.Namespace)
             subtype.running_start = subtype.running_start or GENERATOR_RUNNING_START
             subtype.running_end = subtype.running_end or GENERATOR_RUNNING_END
             validate_generator_running_hours(subtype.running_start, subtype.running_end)
+            if subtype.mode == GeneratorMode.SCHEDULED:
+                validate_generator_schedule(subtype.schedule)
 
 
 def list_history(session: Session, model: Any, arguments: argparse.Namespace) -> list[Any]:

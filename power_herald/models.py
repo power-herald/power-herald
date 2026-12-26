@@ -106,17 +106,6 @@ def frame_generator_start(
         )[0]
     return start_at
 
-def default_generator_schedule() -> list[dict[str, Any]]:
-    return [
-        {"start": "06:00", "end": "10:00", "generator": True},
-        {"start": "10:00", "end": "11:00", "generator": False},
-        {"start": "11:00", "end": "14:00", "generator": True},
-        {"start": "14:00", "end": "15:00", "generator": False},
-        {"start": "15:00", "end": "18:00", "generator": True},
-        {"start": "18:00", "end": "19:00", "generator": False},
-        {"start": "19:00", "end": "23:00", "generator": True},
-    ]
-
 def validate_generator_schedule(value: Any) -> list[dict[str, Any]]:
     if not isinstance(value, list) or not value:
         raise ValueError("generator schedule must be a non-empty JSON array")
@@ -157,7 +146,7 @@ def validate_generator_schedule(value: Any) -> list[dict[str, Any]]:
     return schedule
 
 def scheduled_generator_state(
-    schedule: list[dict[str, Any]],
+    schedule: list[dict[str, Any]] | None,
     at: datetime.datetime,
 ) -> bool:
     clock = at.time().replace(tzinfo=None)
@@ -169,7 +158,7 @@ def scheduled_generator_state(
     return False
 
 def next_generator_schedule_event(
-    schedule: list[dict[str, Any]],
+    schedule: list[dict[str, Any]] | None,
     at: datetime.datetime,
     running_start: str | None = None,
     running_end: str | None = None,
@@ -268,9 +257,7 @@ class GeneratorSource(Base):
     mode: Mapped[GeneratorMode] = mapped_column(
         Enum(GeneratorMode), default=GeneratorMode.ON_DEMAND, nullable=False
     )
-    schedule: Mapped[list[dict[str, Any]]] = mapped_column(
-        JSON, default=default_generator_schedule, nullable=False
-    )
+    schedule: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     source: Mapped[PowerSource] = relationship(back_populates='generator')
 
 class PowerGroup(Base):

@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS generator_sources (
     running_start VARCHAR(5) NOT NULL DEFAULT '06:00',
     running_end VARCHAR(5) NOT NULL DEFAULT '24:00',
     mode ENUM('ON_DEMAND', 'SCHEDULED') NOT NULL DEFAULT 'ON_DEMAND',
-    schedule JSON NOT NULL,
+    schedule JSON NULL,
     PRIMARY KEY (source_id),
     CONSTRAINT fk_generator_sources_source
         FOREIGN KEY (source_id) REFERENCES power_sources (id)

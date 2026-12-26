@@ -161,7 +161,13 @@ class GeneratorModeNotificationTests(unittest.IsolatedAsyncioTestCase):
                     type=PowerSourceType.MANUAL,
                     enabled=True,
                     is_generator=True,
-                    generator=GeneratorSource(mode=GeneratorMode.SCHEDULED),
+                    generator=GeneratorSource(
+                        mode=GeneratorMode.SCHEDULED,
+                        schedule=[
+                            {"start": "06:00", "end": "10:00", "generator": True},
+                            {"start": "19:00", "end": "23:00", "generator": True},
+                        ],
+                    ),
                 ),
                 Chat(id=1, chat_id="101", source_id=7, enabled=True, is_private=True),
                 Chat(id=2, chat_id="102", enabled=True),
@@ -201,7 +207,12 @@ class GeneratorModeNotificationTests(unittest.IsolatedAsyncioTestCase):
                     type=PowerSourceType.MANUAL,
                     enabled=True,
                     is_generator=True,
-                    generator=GeneratorSource(mode=GeneratorMode.SCHEDULED),
+                    generator=GeneratorSource(
+                        mode=GeneratorMode.SCHEDULED,
+                        schedule=[
+                            {"start": "06:00", "end": "10:00", "generator": True},
+                        ],
+                    ),
                 ),
                 Chat(id=1, chat_id="101", source_id=7, enabled=True, is_private=True),
             ])

@@ -205,7 +205,7 @@ def generator_state_change_message(
 def generator_mode_change_message(
     source_name: str,
     mode: GeneratorMode,
-    schedule: list[dict[str, Any]],
+    schedule: list[dict[str, Any]] | None,
 ) -> str:
     parts = [
         get_message(
@@ -225,7 +225,7 @@ def generator_mode_change_message(
 
 def generator_daily_schedule_message(
     source_name: str,
-    schedule: list[dict[str, Any]],
+    schedule: list[dict[str, Any]] | None,
 ) -> str:
     parts = [get_message("generator.daily_schedule", source_name=source_name)]
     for window in validate_generator_schedule(schedule):

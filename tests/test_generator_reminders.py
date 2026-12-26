@@ -170,7 +170,17 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_scheduled_mode_applies_boundaries_and_skips_stop_reminder(self):
         with self.sessions() as session:
-            session.get(GeneratorSource, 1).mode = GeneratorMode.SCHEDULED
+            generator = session.get(GeneratorSource, 1)
+            generator.mode = GeneratorMode.SCHEDULED
+            generator.schedule = [
+                {"start": "06:00", "end": "10:00", "generator": True},
+                {"start": "10:00", "end": "11:00", "generator": False},
+                {"start": "11:00", "end": "14:00", "generator": True},
+                {"start": "14:00", "end": "15:00", "generator": False},
+                {"start": "15:00", "end": "18:00", "generator": True},
+                {"start": "18:00", "end": "19:00", "generator": False},
+                {"start": "19:00", "end": "23:00", "generator": True},
+            ]
             session.commit()
         self.now = dt.datetime(2026, 1, 1, 10, 0, tzinfo=dt.timezone.utc)
         with patch(
@@ -191,6 +201,17 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
         self.bot.send_message.reset_mock()
         await send_stop_reminders()
         self.bot.send_message.assert_not_awaited()
+
+    async def test_scheduled_mode_requires_non_empty_schedule(self):
+        with self.sessions() as session:
+            session.get(GeneratorSource, 1).mode = GeneratorMode.SCHEDULED
+            session.commit()
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "generator schedule must be a non-empty JSON array",
+        ):
+            await apply_generator_schedules()
 
     async def test_failed_send_is_retried_without_blocking_other_chats(self):
         with self.sessions() as session:

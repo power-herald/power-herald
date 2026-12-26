@@ -317,7 +317,11 @@ class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_manual_start_is_allowed_in_scheduled_mode(self):
         with self.sessions() as session:
-            session.get(GeneratorSource, 7).mode = GeneratorMode.SCHEDULED
+            generator = session.get(GeneratorSource, 7)
+            generator.mode = GeneratorMode.SCHEDULED
+            generator.schedule = [
+                {"start": "06:00", "end": "10:00", "generator": True},
+            ]
             session.commit()
 
         message = await self.command("/generator start 00:15")

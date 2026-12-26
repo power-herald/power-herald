@@ -191,13 +191,14 @@ async def apply_generator_schedules(
                 or source.generator.mode != GeneratorMode.SCHEDULED
             ):
                 continue
+            schedule = validate_generator_schedule(source.generator.schedule)
             desired = (
                 StateChangeType.ONLINE
-                if scheduled_generator_state(source.generator.schedule, local_now)
+                if scheduled_generator_state(schedule, local_now)
                 else StateChangeType.OFFLINE
             )
             first_start = datetime.time.fromisoformat(
-                validate_generator_schedule(source.generator.schedule)[0]["start"]
+                schedule[0]["start"]
             )
             current = latest_state(session, source_id, stable_only=True)
         if local_now.time().replace(tzinfo=None) >= first_start:
@@ -231,6 +232,8 @@ async def set_generator_mode(
             return False
         if source.generator.mode == mode:
             return False
+        if mode == GeneratorMode.SCHEDULED:
+            validate_generator_schedule(source.generator.schedule)
         source.generator.mode = mode
         session.commit()
         logger.warning("Generator %s mode changed to %s", source.name, mode.value)
