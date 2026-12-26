@@ -261,10 +261,10 @@ class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_timed_transitions_update_records_and_notifications(self):
         message = await self.command("/generator start 23:45")
-        self.assertIn("00:50 - 01:20", message.answer.await_args.args[0])
+        self.assertIn("00:00 - 06:00", message.answer.await_args.args[0])
         message = await self.command("/generator pause 00:15")
         self.assertIn("30 хв.", message.answer.await_args.args[0])
-        self.assertIn("00:50", message.answer.await_args.args[0])
+        self.assertIn("06:00", message.answer.await_args.args[0])
         notify = self.patches[-1].target.notify_state_change
         self.assertEqual(notify.await_count, 2)
         notify.assert_awaited_with(

@@ -141,6 +141,28 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
         await send_stop_reminders()
         self.assertIn("7 хв.", self.bot.send_message.await_args.args[1])
 
+    async def test_reminder_uses_running_end_boundary(self):
+        with self.sessions() as session:
+            session.get(GeneratorSource, 1).running_end = "08:30"
+            session.commit()
+        self.now = dt.datetime(2026, 1, 1, 8, 15, tzinfo=dt.timezone.utc)
+
+        await send_stop_reminders()
+
+        self.assertIn("15 хв.", self.bot.send_message.await_args.args[1])
+
+    def test_running_hours_are_accepted_by_cli(self):
+        arguments = build_parser().parse_args([
+            "sources", "add",
+            "--name", "Generator",
+            "--type", "manual",
+            "--running-start", "06:00",
+            "--running-end", "24:00",
+        ])
+
+        self.assertEqual(arguments.running_start, "06:00")
+        self.assertEqual(arguments.running_end, "24:00")
+
     async def test_disabled_reminder_does_not_send(self):
         self.config.generator_stop_reminder = None
         await send_stop_reminders()

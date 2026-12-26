@@ -12,6 +12,7 @@ from power_herald.models import (
     PowerSource,
     PowerSourceType,
     StateChangeType,
+    frame_generator_stop,
     scheduled_generator_state,
     validate_generator_schedule,
 )
@@ -56,6 +57,12 @@ async def send_stop_reminders() -> None:
             deadline = round_datetime_to_interval(
                 started + datetime.timedelta(minutes=source.generator.work_duration_minutes),
                 config.generator_rounding,
+            )
+            deadline = frame_generator_stop(
+                started,
+                deadline,
+                source.generator.running_start,
+                source.generator.running_end,
             ).astimezone(datetime.timezone.utc)
             now = config.now().astimezone(datetime.timezone.utc)
             if not started.astimezone(datetime.timezone.utc) <= now < deadline or now < deadline - datetime.timedelta(seconds=lead_time):

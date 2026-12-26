@@ -22,6 +22,7 @@ from power_herald.models import (
     PowerSourceType,
     StateChangeType,
     Subscription,
+    next_generator_schedule_event,
 )
 
 
@@ -33,6 +34,8 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
         source.description = None
         source.generator.work_duration_minutes = 60
         source.generator.maintenance_duration_minutes = 30
+        source.generator.running_start = "06:00"
+        source.generator.running_end = "24:00"
 
         query = Mock()
         query.filter.return_value.order_by.return_value.first.return_value = period
@@ -83,12 +86,37 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
         self.assertIn("⏱ Працював: 2 год.", message)
         round_time.assert_not_called()
 
+    def test_maintenance_window_is_framed_by_running_hours(self):
+        timestamp = dt.datetime(2025, 1, 1, 20, 0, tzinfo=dt.timezone.utc)
+        source = Mock()
+        source.id = 7
+        source.name = "Generator"
+        source.description = None
+        source.generator.mode = GeneratorMode.ON_DEMAND
+        source.generator.work_duration_minutes = 240
+        source.generator.maintenance_duration_minutes = 60
+        source.generator.running_start = "06:00"
+        source.generator.running_end = "24:00"
+        session = Mock()
+        session.query.return_value.filter.return_value.order_by.return_value.first.return_value = None
+
+        message = generator_notification_message(
+            session,
+            source,
+            StateChangeType.ONLINE,
+            timestamp,
+        )
+
+        self.assertIn("00:00 - 06:00", message)
+
     def test_scheduled_transition_uses_schedule_wording(self):
         source = Mock()
         source.id = 7
         source.name = "Generator"
         source.description = None
         source.generator.mode = GeneratorMode.SCHEDULED
+        source.generator.running_start = "06:00"
+        source.generator.running_end = "24:00"
         source.generator.schedule = [
             {"start": "06:00", "end": "10:00", "generator": True},
             {"start": "10:00", "end": "11:00", "generator": False},
@@ -105,6 +133,19 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
 
         self.assertTrue(message.startswith("⚠️ Запущено Generator о 08:00"))
         self.assertIn("⏭ Наступна зупинка Generator за графіком о 10:00", message)
+
+    def test_scheduled_event_is_framed_by_running_hours(self):
+        event = next_generator_schedule_event(
+            [{"start": "02:00", "end": "10:00", "generator": True}],
+            dt.datetime(2025, 1, 1, 3, tzinfo=dt.timezone.utc),
+            "06:00",
+            "24:00",
+        )
+
+        self.assertEqual(
+            event,
+            (True, dt.datetime(2025, 1, 1, 6, tzinfo=dt.timezone.utc)),
+        )
 
 
 class GeneratorModeNotificationTests(unittest.IsolatedAsyncioTestCase):

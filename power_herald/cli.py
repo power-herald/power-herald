@@ -22,6 +22,8 @@ from power_herald.models import (
     GeneratorScheduleNotification,
     GeneratorSource,
     GeneratorStopNotification,
+    GENERATOR_RUNNING_END,
+    GENERATOR_RUNNING_START,
     MaintenanceMode,
     Period,
     PassiveSource,
@@ -40,6 +42,8 @@ from power_herald.models import (
     OutageGroup,
     OutageReminderNotification,
     WeeklyStatisticsNotification,
+    parse_generator_running_time,
+    validate_generator_running_hours,
     validate_generator_schedule,
 )
 
@@ -102,6 +106,14 @@ def parse_generator_schedule(value: str) -> list[dict[str, Any]]:
         raise argparse.ArgumentTypeError(str(error)) from error
 
 
+def parse_generator_running_clock(value: str) -> str:
+    try:
+        parse_generator_running_time(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+    return value
+
+
 def enum_value(enum_type: type, value: str) -> Any:
     try:
         return enum_type[value.upper()]
@@ -157,6 +169,8 @@ def build_parser() -> argparse.ArgumentParser:
         "secret": {}, "address": {}, "ping_method": {"type": lambda value: enum_value(PingMethod, value)},
         "enabled": {"type": int}, "is_generator": {"type": int}, "description": {}, "work_duration_minutes": {"type": int},
         "maintenance_duration_minutes": {"type": int},
+        "running_start": {"type": parse_generator_running_clock},
+        "running_end": {"type": parse_generator_running_clock},
         "mode": {"type": parse_generator_mode}, "schedule": {"type": parse_generator_schedule},
     })
     add_entity_commands(commands, "group-sources", {
@@ -265,6 +279,8 @@ def serialize(record: Any) -> dict[str, Any]:
             "ping_method": None if passive is None else passive.ping_method.name.lower(),
             "work_duration_minutes": None if generator is None else generator.work_duration_minutes,
             "maintenance_duration_minutes": None if generator is None else generator.maintenance_duration_minutes,
+            "running_start": None if generator is None else generator.running_start,
+            "running_end": None if generator is None else generator.running_end,
             "mode": None if generator is None else generator.mode.value,
             "schedule": None if generator is None else generator.schedule,
         })
@@ -322,6 +338,8 @@ def apply_source_type_values(source: PowerSource, arguments: argparse.Namespace)
         fields = (
             "work_duration_minutes",
             "maintenance_duration_minutes",
+            "running_start",
+            "running_end",
             "mode",
             "schedule",
         )
@@ -345,6 +363,10 @@ def apply_source_type_values(source: PowerSource, arguments: argparse.Namespace)
         for field, value in values.items():
             if value is not None:
                 setattr(subtype, field, value)
+        if subtype_model is GeneratorSource:
+            subtype.running_start = subtype.running_start or GENERATOR_RUNNING_START
+            subtype.running_end = subtype.running_end or GENERATOR_RUNNING_END
+            validate_generator_running_hours(subtype.running_start, subtype.running_end)
 
 
 def list_history(session: Session, model: Any, arguments: argparse.Namespace) -> list[Any]:

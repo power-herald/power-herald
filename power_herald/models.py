@@ -40,6 +40,72 @@ class GeneratorMode(enum.Enum):
     ON_DEMAND = "on_demand"
     SCHEDULED = "scheduled"
 
+GENERATOR_RUNNING_START = "06:00"
+GENERATOR_RUNNING_END = "24:00"
+
+def parse_generator_running_time(value: Any) -> int:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{2}:[0-9]{2}", value):
+        raise ValueError("generator running time must use HH:MM")
+    hours, minutes = (int(part) for part in value.split(":"))
+    if hours == 24 and minutes == 0:
+        return 24 * 60
+    if hours > 23 or minutes > 59:
+        raise ValueError("generator running time must be between 00:00 and 24:00")
+    return hours * 60 + minutes
+
+def validate_generator_running_hours(start: Any, end: Any) -> tuple[str, str]:
+    start_minutes = parse_generator_running_time(start)
+    end_minutes = parse_generator_running_time(end)
+    if start_minutes >= end_minutes:
+        raise ValueError("generator running end must be after start")
+    return start, end
+
+def generator_running_window(
+    at: datetime.datetime,
+    running_start: str = GENERATOR_RUNNING_START,
+    running_end: str = GENERATOR_RUNNING_END,
+) -> tuple[datetime.datetime, datetime.datetime]:
+    start_value, end_value = validate_generator_running_hours(running_start, running_end)
+    start_minutes = parse_generator_running_time(start_value)
+    end_minutes = parse_generator_running_time(end_value)
+    local_at = at
+    midnight = local_at.replace(hour=0, minute=0, second=0, microsecond=0)
+    start = midnight + datetime.timedelta(minutes=start_minutes)
+    end = midnight + datetime.timedelta(minutes=end_minutes)
+    if local_at < start:
+        return start, end
+    if local_at >= end:
+        start += datetime.timedelta(days=1)
+        end += datetime.timedelta(days=1)
+    return start, end
+
+def frame_generator_stop(
+    started_at: datetime.datetime,
+    stop_at: datetime.datetime,
+    running_start: str = GENERATOR_RUNNING_START,
+    running_end: str = GENERATOR_RUNNING_END,
+) -> datetime.datetime:
+    window_start, window_end = generator_running_window(
+        started_at, running_start, running_end
+    )
+    return min(max(stop_at, window_start), window_end)
+
+def frame_generator_start(
+    start_at: datetime.datetime,
+    running_start: str = GENERATOR_RUNNING_START,
+    running_end: str = GENERATOR_RUNNING_END,
+) -> datetime.datetime:
+    window_start, window_end = generator_running_window(
+        start_at, running_start, running_end
+    )
+    if start_at < window_start:
+        return window_start
+    if start_at >= window_end:
+        return generator_running_window(
+            window_end, running_start, running_end
+        )[0]
+    return start_at
+
 def default_generator_schedule() -> list[dict[str, Any]]:
     return [
         {"start": "06:00", "end": "10:00", "generator": True},
@@ -105,10 +171,26 @@ def scheduled_generator_state(
 def next_generator_schedule_event(
     schedule: list[dict[str, Any]],
     at: datetime.datetime,
+    running_start: str | None = None,
+    running_end: str | None = None,
 ) -> tuple[bool, datetime.datetime] | None:
     validated = validate_generator_schedule(schedule)
     timezone = at.tzinfo or datetime.timezone.utc
     local_at = at.astimezone(timezone)
+    if (running_start is None) != (running_end is None):
+        raise ValueError("generator running start and end must be provided together")
+    if running_start is not None and running_end is not None:
+        validate_generator_running_hours(running_start, running_end)
+
+    def effective_state(moment: datetime.datetime) -> bool:
+        scheduled = scheduled_generator_state(validated, moment)
+        if running_start is None or running_end is None or not scheduled:
+            return scheduled
+        window_start, window_end = generator_running_window(
+            moment, running_start, running_end
+        )
+        return window_start <= moment < window_end
+
     boundaries: set[datetime.datetime] = set()
     for day_offset in range(3):
         date = local_at.date() + datetime.timedelta(days=day_offset)
@@ -116,12 +198,19 @@ def next_generator_schedule_event(
             for field in ("start", "end"):
                 clock = datetime.time.fromisoformat(window[field])
                 boundaries.add(datetime.datetime.combine(date, clock, tzinfo=timezone))
+        if running_start is not None and running_end is not None:
+            for value in (running_start, running_end):
+                minutes = parse_generator_running_time(value)
+                boundaries.add(
+                    datetime.datetime.combine(date, datetime.time.min, tzinfo=timezone)
+                    + datetime.timedelta(minutes=minutes)
+                )
     for boundary in sorted(boundaries):
         if boundary <= local_at:
             continue
         if (
-            scheduled_generator_state(validated, boundary - datetime.timedelta(microseconds=1))
-            != (next_state := scheduled_generator_state(validated, boundary))
+            effective_state(boundary - datetime.timedelta(microseconds=1))
+            != (next_state := effective_state(boundary))
         ):
             return next_state, boundary
     return None
@@ -170,6 +259,12 @@ class GeneratorSource(Base):
     source_id: Mapped[int] = mapped_column(ForeignKey('power_sources.id'), primary_key=True)
     work_duration_minutes: Mapped[int] = mapped_column(Integer, default=240)
     maintenance_duration_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    running_start: Mapped[str] = mapped_column(
+        String(5), default=GENERATOR_RUNNING_START, nullable=False
+    )
+    running_end: Mapped[str] = mapped_column(
+        String(5), default=GENERATOR_RUNNING_END, nullable=False
+    )
     mode: Mapped[GeneratorMode] = mapped_column(
         Enum(GeneratorMode), default=GeneratorMode.ON_DEMAND, nullable=False
     )

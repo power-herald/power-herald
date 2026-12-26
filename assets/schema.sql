@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS generator_sources (
     source_id INT NOT NULL,
     work_duration_minutes INT NOT NULL DEFAULT 240,
     maintenance_duration_minutes INT NOT NULL DEFAULT 60,
+    running_start VARCHAR(5) NOT NULL DEFAULT '06:00',
+    running_end VARCHAR(5) NOT NULL DEFAULT '24:00',
     mode ENUM('ON_DEMAND', 'SCHEDULED') NOT NULL DEFAULT 'ON_DEMAND',
     schedule JSON NOT NULL,
     PRIMARY KEY (source_id),

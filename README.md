@@ -222,6 +222,7 @@ Set `POWER_HERALD_CONFIG` when mounting the configuration at a different path.
 ./ph-cli sources add --name controller-a --type active --secret "CHANGE_ME"
 ./ph-cli sources add --name generator-a --type manual --is-generator 1 \
   --mode scheduled \
+  --running-start 06:00 --running-end 24:00 \
   --schedule '[{"start":"06:00","end":"10:00","generator":true}]'
 ./ph-cli group-sources add --group-id 1 --source-id 1
 ./ph-cli group-sources list
@@ -331,7 +332,11 @@ Stop reminders are disabled in scheduled mode.
 
 Manual generator sources support `on-demand` and `scheduled` modes. On-demand
 mode uses calculated maintenance windows and does not append the stored
-schedule. Scheduled mode operates by a daily JSON schedule:
+schedule. `--running-start` and `--running-end` frame calculated generator
+stops and restarts in both modes; their defaults are `06:00` and `24:00`.
+The limits affect calculated maintenance notifications and scheduled
+start/stop events only, not control requests or schedule enforcement.
+Scheduled mode operates by a daily JSON schedule:
 
 ```json
 [
@@ -348,8 +353,14 @@ schedule. Scheduled mode operates by a daily JSON schedule:
 Scheduled gaps and times outside all windows mean generator off. Scheduled
 notifications show the current normal generator event, duration, and the next
 scheduled start/stop. Set schedules with `ph-cli sources --schedule`.
-For existing databases, apply the generator column changes from `assets/schema.sql`
-before starting the updated application.
+For existing databases, add the generator running-hour columns before starting
+the updated application:
+
+```sql
+ALTER TABLE generator_sources
+  ADD COLUMN running_start VARCHAR(5) NOT NULL DEFAULT '06:00',
+  ADD COLUMN running_end VARCHAR(5) NOT NULL DEFAULT '24:00';
+```
 
 Create each hourly outage group (GPV) in the database after configuring it:
 

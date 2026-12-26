@@ -15,6 +15,8 @@ from power_herald.models import (
     PowerSource,
     StateChangeType,
     Subscription,
+    frame_generator_start,
+    frame_generator_stop,
     next_generator_schedule_event,
 )
 import os
@@ -95,7 +97,12 @@ def generator_notification_message(
         if not isinstance(generator_mode, GeneratorMode):
             generator_mode = GeneratorMode.ON_DEMAND
         if generator_mode == GeneratorMode.SCHEDULED:
-            event = next_generator_schedule_event(source.generator.schedule, timestamp)
+            event = next_generator_schedule_event(
+                source.generator.schedule,
+                timestamp,
+                source.generator.running_start,
+                source.generator.running_end,
+            )
             if event is not None:
                 generator_on, event_at = event
                 next_scheduled_event = (
@@ -107,6 +114,12 @@ def generator_notification_message(
                 timestamp + datetime.timedelta(minutes=source.generator.work_duration_minutes),
                 config.generator_rounding,
             )
+            maint_start = frame_generator_stop(
+                timestamp,
+                maint_start,
+                source.generator.running_start,
+                source.generator.running_end,
+            )
             maint_end = round_datetime_to_interval(
                 timestamp + datetime.timedelta(
                     minutes=source.generator.work_duration_minutes
@@ -114,6 +127,12 @@ def generator_notification_message(
                 ),
                 config.generator_rounding,
             )
+            maint_end = frame_generator_start(
+                maint_end,
+                source.generator.running_start,
+                source.generator.running_end,
+            )
+            maint_end = max(maint_end, maint_start)
             maintenance_window = (maint_start.strftime("%H:%M"), maint_end.strftime("%H:%M"))
         elif (
             state == StateChangeType.OFFLINE
@@ -125,6 +144,11 @@ def generator_notification_message(
             work_start = round_datetime_to_interval(
                 timestamp + maintenance_duration,
                 config.generator_rounding,
+            )
+            work_start = frame_generator_start(
+                work_start,
+                source.generator.running_start,
+                source.generator.running_end,
             )
             next_working_window = work_start.strftime("%H:%M")
 
