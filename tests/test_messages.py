@@ -59,6 +59,19 @@ class NotificationTimestampTests(unittest.TestCase):
 
         self.assertEqual(message, "message\n\n_09:05, 01.01.2026_")
 
+    def test_markdown_v2_escapes_message_and_footer_without_escaping_italics(self):
+        message = append_notification_timestamp(
+            "Generator (main).",
+            dt.datetime(2026, 1, 1, 9, 5),
+            markdown_v2=True,
+            timezone=dt.timezone.utc,
+        )
+
+        self.assertEqual(
+            message,
+            "Generator \\(main\\)\\.\n\n_09:05, 01\\.01\\.2026_",
+        )
+
 
 class GeneratorStateChangeMessageTests(unittest.TestCase):
     def test_pause_includes_maintenance_duration_and_end_time(self):

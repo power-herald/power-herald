@@ -191,8 +191,12 @@ class GeneratorModeNotificationTests(unittest.IsolatedAsyncioTestCase):
             [call.args[0] for call in bot.send_message.await_args_list],
             ["101", "102"],
         )
-        self.assertIn("06:00 - 10:00", bot.send_message.await_args.args[1])
-        self.assertIn("19:00 - 23:00", bot.send_message.await_args.args[1])
+        self.assertIn("06:00 \\- 10:00", bot.send_message.await_args.args[1])
+        self.assertIn("19:00 \\- 23:00", bot.send_message.await_args.args[1])
+        self.assertTrue(all(
+            item.kwargs["parse_mode"] == "MarkdownV2"
+            for item in bot.send_message.await_args_list
+        ))
         engine.dispose()
 
     async def test_daily_schedule_is_persisted_per_chat_and_day(self):
@@ -231,6 +235,10 @@ class GeneratorModeNotificationTests(unittest.IsolatedAsyncioTestCase):
             await notify_generator_daily_schedule(7, timestamp)
 
         bot.send_message.assert_awaited_once()
+        self.assertEqual(
+            bot.send_message.await_args.kwargs["parse_mode"],
+            "MarkdownV2",
+        )
         with sessions() as session:
             self.assertEqual(
                 session.query(GeneratorScheduleNotification).count(),

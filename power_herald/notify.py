@@ -205,6 +205,7 @@ async def notify_generator_mode_change(source_id: int, timestamp: datetime.datet
                 source.generator.schedule,
             ),
             timestamp,
+            markdown_v2=True,
             timezone=config.timezone,
         )
         delivered = False
@@ -214,6 +215,7 @@ async def notify_generator_mode_change(source_id: int, timestamp: datetime.datet
                     chat.chat_id,
                     message,
                     message_thread_id=chat.thread_id,
+                    parse_mode="MarkdownV2",
                 )
             except TelegramAPIError:
                 logger.exception(
@@ -259,6 +261,7 @@ async def notify_generator_daily_schedule(
                 source.generator.schedule,
             ),
             timestamp,
+            markdown_v2=True,
             timezone=config.timezone,
         )
         delivered = False
@@ -275,6 +278,7 @@ async def notify_generator_daily_schedule(
                     chat.chat_id,
                     message,
                     message_thread_id=chat.thread_id,
+                    parse_mode="MarkdownV2",
                 )
             except TelegramAPIError:
                 logger.exception(
@@ -337,8 +341,15 @@ async def notify_state_change(
             outage_message = next_outage_message(session, source, state, timestamp)
             if outage_message:
                 msg = f"{msg}\n{outage_message}"
-            msg = append_notification_timestamp(msg, timestamp, timezone=config.timezone)
-            await bot.send_message(chat.chat_id, msg, message_thread_id=chat.thread_id)
+            msg = append_notification_timestamp(
+                msg, timestamp, markdown_v2=True, timezone=config.timezone
+            )
+            await bot.send_message(
+                chat.chat_id,
+                msg,
+                message_thread_id=chat.thread_id,
+                parse_mode="MarkdownV2",
+            )
             logger.warning("Notified %s: %s", chat.title or chat.chat_id, msg.replace("\n", "↵"))
     finally:
         session.close()
@@ -377,9 +388,16 @@ async def notify_group_state_change(
         outage_message = next_outage_message(session, None, state, timestamp)
         if outage_message:
             message = f"{message}\n{outage_message}"
-        message = append_notification_timestamp(message, timestamp, timezone=config.timezone)
+        message = append_notification_timestamp(
+            message, timestamp, markdown_v2=True, timezone=config.timezone
+        )
         for chat in chats.values():
-            await bot.send_message(chat.chat_id, message, message_thread_id=chat.thread_id)
+            await bot.send_message(
+                chat.chat_id,
+                message,
+                message_thread_id=chat.thread_id,
+                parse_mode="MarkdownV2",
+            )
             logger.warning("Notified %s: %s", chat.title or chat.chat_id, message.replace("\n", "↵"))
     finally:
         session.close()

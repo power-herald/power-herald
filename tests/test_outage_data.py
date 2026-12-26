@@ -591,11 +591,11 @@ class AutomaticEmergencyTests(unittest.IsolatedAsyncioTestCase):
             await broadcast_emergency(bot, True, "details")
             await broadcast_emergency(bot, False)
         self.assertEqual(bot.send_message.await_args_list, [
-            call("enabled", f"{get_message('notification.emergency.enabled')}\n"
+            call("enabled", f"{get_message('notification.emergency.enabled').replace('.', '\\.')}\n"
                  f"{get_message('notification.emergency.comment', comment='details')}\n\n"
-                 "_12:30, 02.01.2026_", message_thread_id=42),
-            call("enabled", f"{get_message('notification.emergency.disabled')}\n"
-                 "\n_12:30, 02.01.2026_", message_thread_id=42),
+                 "_12:30, 02\\.01\\.2026_", message_thread_id=42, parse_mode="MarkdownV2"),
+            call("enabled", f"{get_message('notification.emergency.disabled').replace('.', '\\.')}\n"
+                 "\n_12:30, 02\\.01\\.2026_", message_thread_id=42, parse_mode="MarkdownV2"),
         ])
 
 

@@ -40,11 +40,18 @@ async def broadcast_emergency(bot, enabled: bool, comment: str | None = None) ->
     text = get_message(f"notification.emergency.{'enabled' if enabled else 'disabled'}")
     if enabled and comment:
         text = f"{text}\n{get_message('notification.emergency.comment', comment=comment)}"
-    text = append_notification_timestamp(text, config.now(), timezone=config.timezone)
+    text = append_notification_timestamp(
+        text, config.now(), markdown_v2=True, timezone=config.timezone
+    )
     with Session() as session:
         chats = session.query(Chat).filter_by(enabled=True).all()
         for chat in chats:
             try:
-                await bot.send_message(chat.chat_id, text, message_thread_id=chat.thread_id)
+                await bot.send_message(
+                    chat.chat_id,
+                    text,
+                    message_thread_id=chat.thread_id,
+                    parse_mode="MarkdownV2",
+                )
             except Exception:
                 logger.exception("Failed to send emergency notification to %s", chat.chat_id)

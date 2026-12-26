@@ -72,9 +72,10 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
         await send_stop_reminders()
         self.bot.send_message.assert_awaited_once_with(
             "101",
-            "За 15 хв. необхідно зупинити генератор Generator на технічну перерву.\n\n"
-            "_08:45, 01.01.2026_",
+            "За 15 хв\\. необхідно зупинити генератор Generator на технічну перерву\\.\n\n"
+            "_08:45, 01\\.01\\.2026_",
             message_thread_id=None,
+            parse_mode="MarkdownV2",
         )
         await send_stop_reminders()
         self.assertEqual(self.bot.send_message.await_count, 1)
@@ -106,7 +107,7 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
     async def test_late_reminder_uses_remaining_time_and_skips_expired_deadline(self):
         self.now = dt.datetime(2026, 1, 1, 8, 59, 30, tzinfo=dt.timezone.utc)
         await send_stop_reminders()
-        self.assertIn("1 хв.", self.bot.send_message.await_args.args[1])
+        self.assertIn("1 хв\\.", self.bot.send_message.await_args.args[1])
         with self.sessions() as session:
             session.query(GeneratorStopNotification).delete()
             session.commit()
@@ -128,9 +129,10 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
                 timestamp = self.now.strftime("%H:%M, %d.%m.%Y")
                 self.bot.send_message.assert_awaited_once_with(
                     "101",
-                    f"За {expected} необхідно зупинити генератор Generator на технічну перерву."
-                    f"\n\n_{timestamp}_",
+                    f"За {expected.replace('.', '\\.')} необхідно зупинити генератор Generator на технічну перерву\\."
+                    f"\n\n_{timestamp.replace('.', '\\.')}_",
                     message_thread_id=None,
+                    parse_mode="MarkdownV2",
                 )
 
     async def test_short_run_is_reminded_immediately_with_actual_remaining_time(self):
@@ -139,7 +141,7 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
             session.commit()
         self.now = self.start
         await send_stop_reminders()
-        self.assertIn("7 хв.", self.bot.send_message.await_args.args[1])
+        self.assertIn("7 хв\\.", self.bot.send_message.await_args.args[1])
 
     async def test_reminder_uses_running_end_boundary(self):
         with self.sessions() as session:
@@ -149,7 +151,7 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
 
         await send_stop_reminders()
 
-        self.assertIn("15 хв.", self.bot.send_message.await_args.args[1])
+        self.assertIn("15 хв\\.", self.bot.send_message.await_args.args[1])
 
     def test_running_hours_are_accepted_by_cli(self):
         arguments = build_parser().parse_args([

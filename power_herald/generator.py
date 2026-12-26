@@ -93,9 +93,16 @@ async def send_stop_reminders() -> None:
                     source_name=source.name,
                     duration=format_duration(remaining),
                 )
-                message = append_notification_timestamp(message, now, timezone=config.timezone)
+                message = append_notification_timestamp(
+                    message, now, markdown_v2=True, timezone=config.timezone
+                )
                 try:
-                    await bot.send_message(chat.chat_id, message, message_thread_id=chat.thread_id)
+                    await bot.send_message(
+                        chat.chat_id,
+                        message,
+                        message_thread_id=chat.thread_id,
+                        parse_mode="MarkdownV2",
+                    )
                 except TelegramAPIError:
                     logger.exception("Failed to send generator stop reminder to chat %s", chat.chat_id)
                     continue
