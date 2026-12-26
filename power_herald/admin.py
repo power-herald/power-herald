@@ -8,10 +8,18 @@ from aiogram.filters import Command
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy import create_engine
-from power_herald.models import Chat, PowerSource, MaintenanceMode, Subscription, PowerSourceType, StateChangeType
+from power_herald.models import (
+    Chat,
+    GeneratorMode,
+    PowerSource,
+    MaintenanceMode,
+    Subscription,
+    PowerSourceType,
+    StateChangeType,
+)
 from power_herald.config import get_config
-from power_herald.messages import bot_greeting, get_message
-from power_herald.generator import set_generator_state
+from power_herald.messages import bot_greeting, generator_mode_change_message, get_message
+from power_herald.generator import set_generator_mode, set_generator_state
 from power_herald.notify import generator_notification_message
 from power_herald.state_store import latest_change, latest_state
 
@@ -376,6 +384,29 @@ async def publish_schedule_cmd(message: types.Message):
 @router.message(Command("generator"))
 async def generator_cmd(message: types.Message):
     _log_command(message, "/generator")
+    args = message.text.split()
+    if len(args) >= 3 and args[2] == "mode":
+        if not chat_is_admin(message.chat.id):
+            _log_command_warning(message, "/generator mode", "not authorized")
+            await message.answer(get_message("admin.error.not_authorized"))
+            return
+        if len(args) != 4 or args[3] not in ("scheduled", "on-demand"):
+            _log_command_warning(message, "/generator mode", "invalid generator mode command")
+            await message.answer(get_message("bot.usage.generator"))
+            return
+        try:
+            source_id = int(args[1])
+        except ValueError:
+            _log_command_warning(message, "/generator mode", "invalid source ID")
+            await message.answer(get_message("admin.error.generator_not_found"))
+            return
+        mode = (
+            GeneratorMode.SCHEDULED
+            if args[3] == "scheduled"
+            else GeneratorMode.ON_DEMAND
+        )
+        await _generator_mode_cmd(message, source_id, mode)
+        return
     if not chat_is_enabled(message.chat.id):
         _log_command_warning(message, "/generator", "not authorized")
         await message.answer(get_message("admin.error.not_authorized"))
@@ -384,7 +415,6 @@ async def generator_cmd(message: types.Message):
         _log_command_warning(message, "/generator", "generator is private-chat only")
         await message.answer(get_message("admin.error.generator_private_only"))
         return
-    args = message.text.split()
     if len(args) > 1:
         if len(args) > 3 or args[1] not in ("start", "pause", "stop"):
             _log_command_warning(message, "/generator", "invalid generator command")
@@ -530,6 +560,40 @@ async def _generator_state_cmd(
             state=state.value,
         )
     await message.answer(status, reply_markup=generator_keyboard())
+
+
+async def _generator_mode_cmd(
+    message: types.Message,
+    source_id: int,
+    mode: GeneratorMode,
+) -> None:
+    with Session() as session:
+        source = session.query(PowerSource).filter_by(
+            id=source_id,
+            type=PowerSourceType.MANUAL,
+            enabled=True,
+            is_generator=True,
+        ).first()
+        if source is None or source.generator is None:
+            _log_command_warning(message, "/generator mode", "generator source not found")
+            await message.answer(get_message("admin.error.generator_not_found"))
+            return
+        source_name = source.name
+        current_mode = source.generator.mode
+        schedule = source.generator.schedule
+    timestamp = config.now()
+    if current_mode == mode:
+        await message.answer(get_message(
+            "generator.already_in_mode",
+            source_name=source_name,
+            mode=get_message(f"generator.mode_name.{mode.name.lower()}"),
+        ))
+        return
+    changed = await set_generator_mode(source_id, mode, timestamp)
+    if not changed:
+        await message.answer(get_message("admin.error.generator_not_found"))
+        return
+    await message.answer(generator_mode_change_message(source_name, mode, schedule))
 
 
 @router.message(F.text == get_message("generator.start_button"))

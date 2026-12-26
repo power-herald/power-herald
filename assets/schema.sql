@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS generator_sources (
     source_id INT NOT NULL,
     work_duration_minutes INT NOT NULL DEFAULT 240,
     maintenance_duration_minutes INT NOT NULL DEFAULT 60,
+    mode ENUM('ON_DEMAND', 'SCHEDULED') NOT NULL DEFAULT 'ON_DEMAND',
+    schedule JSON NOT NULL,
     PRIMARY KEY (source_id),
     CONSTRAINT fk_generator_sources_source
         FOREIGN KEY (source_id) REFERENCES power_sources (id)
@@ -109,6 +111,20 @@ CREATE TABLE IF NOT EXISTS generator_stop_notifications (
     CONSTRAINT fk_generator_stop_notifications_state_change
         FOREIGN KEY (state_change_id) REFERENCES state_changes (id),
     CONSTRAINT fk_generator_stop_notifications_chat
+        FOREIGN KEY (chat_id) REFERENCES chats (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS generator_schedule_notifications (
+    id INT NOT NULL AUTO_INCREMENT,
+    source_id INT NOT NULL,
+    chat_id INT NOT NULL,
+    scheduled_for DATE NOT NULL,
+    posted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_generator_schedule_notifications (source_id, chat_id, scheduled_for),
+    CONSTRAINT fk_generator_schedule_notifications_source
+        FOREIGN KEY (source_id) REFERENCES power_sources (id),
+    CONSTRAINT fk_generator_schedule_notifications_chat
         FOREIGN KEY (chat_id) REFERENCES chats (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

@@ -220,6 +220,9 @@ Set `POWER_HERALD_CONFIG` when mounting the configuration at a different path.
 ./ph-cli outage-groups remove 1
 ./ph-cli sources add --name grid-a --type passive --address 192.0.2.10 --ping-method ping
 ./ph-cli sources add --name controller-a --type active --secret "CHANGE_ME"
+./ph-cli sources add --name generator-a --type manual --is-generator 1 \
+  --mode scheduled \
+  --schedule '[{"start":"06:00","end":"10:00","generator":true}]'
 ./ph-cli group-sources add --group-id 1 --source-id 1
 ./ph-cli group-sources list
 ./ph-cli chats add --chat-id 123456789 --outage-group-id 1
@@ -323,6 +326,30 @@ duplicate. Run `./ph-cli db restore` after upgrading to
 create the reminder table in an existing database. Use
 `./ph-cli generator-stop-notifications --json` to inspect sent reminders.
 Custom locale files must define `generator.time_to_stop` as shown in `locale.yaml`.
+Stop reminders are disabled in scheduled mode.
+`./ph-cli generator-schedule-notifications --json` lists daily schedule posts.
+
+Manual generator sources support `on-demand` and `scheduled` modes. On-demand
+mode uses calculated maintenance windows and does not append the stored
+schedule. Scheduled mode operates by a daily JSON schedule:
+
+```json
+[
+  {"start": "06:00", "end": "10:00", "generator": true},
+  {"start": "10:00", "end": "11:00", "generator": false},
+  {"start": "11:00", "end": "14:00", "generator": true},
+  {"start": "14:00", "end": "15:00", "generator": false},
+  {"start": "15:00", "end": "18:00", "generator": true},
+  {"start": "18:00", "end": "19:00", "generator": false},
+  {"start": "19:00", "end": "23:00", "generator": true}
+]
+```
+
+Scheduled gaps and times outside all windows mean generator off. Scheduled
+notifications show the current normal generator event, duration, and the next
+scheduled start/stop. Set schedules with `ph-cli sources --schedule`.
+For existing databases, apply the generator column changes from `assets/schema.sql`
+before starting the updated application.
 
 Create each hourly outage group (GPV) in the database after configuring it:
 
@@ -368,10 +395,15 @@ The API source sends `Authorization: token github_pat_YOUR_TOKEN_HERE`. Use a to
 - `/maintenance <source_id|global> <on|off> [comment]` - Toggle maintenance mode
 - `/emergency <on|off> [comment]` - Toggle global emergency mode (disables scheduled-outage features: schedule messages and next outage hints) and notify all enabled chats
 - `/publish_schedule` - Publish the current outage schedule now, even if unchanged (admin only)
+- `/generator <source_id> mode <scheduled|on-demand>` - Switch a generator mode from an admin chat. Mode changes notify subscribers and the linked private controller chat; the schedule is included only in scheduled mode.
 - `Start Generator` / `Pause Generator` / `Stop Generator` - Control the generator from an activated private chat
 - `/generator` - Show generator status; `/generator <start|pause|stop> [HH:MM]` changes its state. The optional time is the most recent occurrence in the configured timezone (today or yesterday) and must not precede the latest recorded state. Ambiguous times during the daylight-saving fall-back are rejected. Without a time, the current time is used.
 
-Custom locale files must also define `bot.usage.generator` and `admin.error.generator_time_before_state` as shown in `locale.yaml`.
+Operator start/stop/pause remains available in both modes. In scheduled mode,
+the complete schedule is posted once per local day from the first configured
+operation time; successful posts are stored per generator, chat, and date.
+Custom locale files must also define the generator mode and schedule keys shown
+in `locale.yaml`.
 
 ### Power Source Types
 

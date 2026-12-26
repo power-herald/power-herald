@@ -6,7 +6,7 @@ bot:
     subscribe: "Usage: /subscribe <chat_id> <source_id>"
     maintenance: "Usage: /maintenance <source_id|global> <on|off> [comment]"
     emergency: "Usage: /emergency <on|off> [comment]"
-    generator: "Usage: /generator [start|pause|stop [HH:MM]]. Ambiguous daylight-saving times are not supported."
+    generator: "Usage: /generator [start|pause|stop [HH:MM]]; admin mode: /generator <source_id> mode <scheduled|on-demand>. Ambiguous daylight-saving times are not supported."
 
 admin:
   error:
@@ -54,6 +54,17 @@ generator:
   stopped: "⏹ Генератор {source_name} зупинено."
   already_in_state: "Генератор {source_name} вже {state}."
   time_to_stop: "За {duration} необхідно зупинити генератор {source_name} на технічну перерву."
+  mode_changed:
+    scheduled: "🗓 Для {source_name} увімкнено роботу *за графіком*, ліфти/вода/тепло працюють за графіком:"
+    on_demand: "✋ Для {source_name} увімкнено роботу *за потребою*."
+  schedule_window_generator: "🟢 {start} - {end} — світло / генератор"
+  schedule_window_light: "⚪ {start} - {end} — тільки світло"
+  mode_name:
+    scheduled: "за графіком"
+    on_demand: "за потребою"
+  already_in_mode: "Генератор {source_name} вже працює в режимі {mode}."
+  mode_status: "🗓 Режим {mode} для генератора {source_name} увімкнено."
+  daily_schedule: "🗓 Графік генератора {source_name} на сьогодні:"
 
 notification:
   timestamp: "{time}, {date}"
@@ -65,6 +76,8 @@ notification:
   generator:
     online: "⚠️ Запущено {source_name} о {time}"
     offline: "⚠️ Зупинено {source_name} о {time}"
+    next_online: "⏭ Наступний запуск {source_name} за графіком о {time}"
+    next_offline: "⏭ Наступна зупинка {source_name} за графіком о {time}"
     paused: "⚠️ Технічна перерва {source_name} о {time}"
     offline_duration: "⏱ Працював: {duration}"
     maintenance_duration: "⏱ Технічна перерва: {duration}"

@@ -85,6 +85,23 @@ class GeneratorStateChangeMessageTests(unittest.TestCase):
 
         self.assertEqual(message, "⚠️ Зупинено generator о 11:00")
 
+    def test_scheduled_event_is_added_after_duration(self):
+        message = generator_state_change_message(
+            "generator",
+            None,
+            "offline",
+            dt.timedelta(hours=1),
+            event_time="10:00",
+            next_scheduled_event=(True, "11:00"),
+        )
+
+        self.assertEqual(
+            message,
+            "⚠️ Зупинено generator о 10:00\n"
+            "⏱ Працював: 1 год.\n"
+            "⏭ Наступний запуск generator за графіком о 11:00",
+        )
+
 
 class GroupStateChangeMessageTests(unittest.TestCase):
     def test_same_durations_are_reported_once(self):

@@ -51,13 +51,14 @@ def init_database() -> None:
     config = get_config()
     if config.db_driver == "sqlite" and config.db_file_path:
         if os.path.exists(config.db_file_path):
-            logger.info("SQLite database file already exists, skipping table creation")
-            return
-        logger.warning("SQLite database file does not exist, creating tables")
-        engine = create_engine(config.db_url, **config.db_engine_options)
+            logger.info("SQLite database file already exists, creating missing tables")
+        else:
+            logger.warning("SQLite database file does not exist, creating tables")
+    engine = create_engine(config.db_url, **config.db_engine_options)
+    try:
         Base.metadata.create_all(engine)
+    finally:
         engine.dispose()
-        return
 
 
 async def main() -> None:

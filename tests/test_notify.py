@@ -1,10 +1,28 @@
 import datetime as dt
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
+from types import SimpleNamespace
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 with patch("sqlalchemy.create_engine"), patch("aiogram.Bot"):
-    from power_herald.notify import generator_notification_message
-from power_herald.models import StateChangeType
+    from power_herald.notify import (
+        generator_notification_message,
+        notify_generator_daily_schedule,
+        notify_generator_mode_change,
+    )
+from power_herald.models import (
+    Base,
+    Chat,
+    GeneratorMode,
+    GeneratorScheduleNotification,
+    GeneratorSource,
+    PowerSource,
+    PowerSourceType,
+    StateChangeType,
+    Subscription,
+)
 
 
 class GeneratorNotificationMessageTests(unittest.TestCase):
@@ -64,3 +82,178 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
         self.assertTrue(message.startswith("⚠️ Зупинено Generator о 10:00"))
         self.assertIn("⏱ Працював: 2 год.", message)
         round_time.assert_not_called()
+
+    def test_scheduled_transition_uses_schedule_wording(self):
+        source = Mock()
+        source.id = 7
+        source.name = "Generator"
+        source.description = None
+        source.generator.mode = GeneratorMode.SCHEDULED
+        source.generator.schedule = [
+            {"start": "06:00", "end": "10:00", "generator": True},
+            {"start": "10:00", "end": "11:00", "generator": False},
+        ]
+        session = Mock()
+        session.query.return_value.filter.return_value.order_by.return_value.first.return_value = None
+
+        message = generator_notification_message(
+            session,
+            source,
+            StateChangeType.ONLINE,
+            dt.datetime(2025, 1, 1, 6, tzinfo=dt.timezone.utc),
+        )
+
+        self.assertTrue(message.startswith("⚠️ Запущено Generator о 08:00"))
+        self.assertIn("⏭ Наступна зупинка Generator за графіком о 10:00", message)
+
+
+class GeneratorModeNotificationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_notifies_controller_and_subscriber_once_with_schedule(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(bind=engine)
+        with sessions() as session:
+            session.add_all([
+                PowerSource(
+                    id=7,
+                    name="Generator",
+                    type=PowerSourceType.MANUAL,
+                    enabled=True,
+                    is_generator=True,
+                    generator=GeneratorSource(mode=GeneratorMode.SCHEDULED),
+                ),
+                Chat(id=1, chat_id="101", source_id=7, enabled=True, is_private=True),
+                Chat(id=2, chat_id="102", enabled=True),
+                Subscription(chat_id=2, source_id=7, enabled=True),
+            ])
+            session.commit()
+        bot = SimpleNamespace(send_message=AsyncMock())
+        timestamp = dt.datetime(2026, 1, 1, 6, tzinfo=dt.timezone.utc)
+        with (
+            patch("power_herald.notify.Session", sessions),
+            patch("power_herald.notify.bot", bot),
+            patch(
+                "power_herald.notify.config",
+                SimpleNamespace(timezone=dt.timezone.utc),
+            ),
+        ):
+            delivered = await notify_generator_mode_change(7, timestamp)
+
+        self.assertTrue(delivered)
+        self.assertEqual(
+            [call.args[0] for call in bot.send_message.await_args_list],
+            ["101", "102"],
+        )
+        self.assertIn("06:00 - 10:00", bot.send_message.await_args.args[1])
+        self.assertIn("19:00 - 23:00", bot.send_message.await_args.args[1])
+        engine.dispose()
+
+    async def test_daily_schedule_is_persisted_per_chat_and_day(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(bind=engine)
+        with sessions() as session:
+            session.add_all([
+                PowerSource(
+                    id=7,
+                    name="Generator",
+                    type=PowerSourceType.MANUAL,
+                    enabled=True,
+                    is_generator=True,
+                    generator=GeneratorSource(mode=GeneratorMode.SCHEDULED),
+                ),
+                Chat(id=1, chat_id="101", source_id=7, enabled=True, is_private=True),
+            ])
+            session.commit()
+        bot = SimpleNamespace(send_message=AsyncMock())
+        timestamp = dt.datetime(2026, 1, 1, 6, tzinfo=dt.timezone.utc)
+        with (
+            patch("power_herald.notify.Session", sessions),
+            patch("power_herald.notify.bot", bot),
+            patch(
+                "power_herald.notify.config",
+                SimpleNamespace(timezone=dt.timezone.utc),
+            ),
+        ):
+            await notify_generator_daily_schedule(7, timestamp)
+            await notify_generator_daily_schedule(7, timestamp)
+
+        bot.send_message.assert_awaited_once()
+        with sessions() as session:
+            self.assertEqual(
+                session.query(GeneratorScheduleNotification).count(),
+                1,
+            )
+        engine.dispose()
+
+    async def test_on_demand_mode_change_omits_schedule(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(bind=engine)
+        with sessions() as session:
+            session.add_all([
+                PowerSource(
+                    id=7,
+                    name="Generator",
+                    type=PowerSourceType.MANUAL,
+                    enabled=True,
+                    is_generator=True,
+                    generator=GeneratorSource(mode=GeneratorMode.ON_DEMAND),
+                ),
+                Chat(id=1, chat_id="101", source_id=7, enabled=True, is_private=True),
+            ])
+            session.commit()
+        bot = SimpleNamespace(send_message=AsyncMock())
+        with (
+            patch("power_herald.notify.Session", sessions),
+            patch("power_herald.notify.bot", bot),
+            patch(
+                "power_herald.notify.config",
+                SimpleNamespace(timezone=dt.timezone.utc),
+            ),
+        ):
+            delivered = await notify_generator_mode_change(
+                7,
+                dt.datetime(2026, 1, 1, 6, tzinfo=dt.timezone.utc),
+            )
+
+        self.assertTrue(delivered)
+        message = bot.send_message.await_args.args[1]
+        self.assertIn("*за потребою*", message)
+        self.assertNotIn("06:00 - 10:00", message)
+        engine.dispose()
+
+    async def test_daily_schedule_is_skipped_in_on_demand_mode(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(bind=engine)
+        with sessions() as session:
+            session.add_all([
+                PowerSource(
+                    id=7,
+                    name="Generator",
+                    type=PowerSourceType.MANUAL,
+                    enabled=True,
+                    is_generator=True,
+                    generator=GeneratorSource(mode=GeneratorMode.ON_DEMAND),
+                ),
+                Chat(id=1, chat_id="101", source_id=7, enabled=True, is_private=True),
+            ])
+            session.commit()
+        bot = SimpleNamespace(send_message=AsyncMock())
+        with (
+            patch("power_herald.notify.Session", sessions),
+            patch("power_herald.notify.bot", bot),
+            patch(
+                "power_herald.notify.config",
+                SimpleNamespace(timezone=dt.timezone.utc),
+            ),
+        ):
+            delivered = await notify_generator_daily_schedule(
+                7,
+                dt.datetime(2026, 1, 1, 6, tzinfo=dt.timezone.utc),
+            )
+
+        self.assertFalse(delivered)
+        bot.send_message.assert_not_awaited()
+        engine.dispose()

@@ -2,9 +2,21 @@
 import logging
 import asyncio
 from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy import create_engine
-from power_herald.models import Chat, Outage, Period, PowerGroup, PowerSource, StateChangeType, Subscription
+from power_herald.models import (
+    Chat,
+    GeneratorMode,
+    GeneratorScheduleNotification,
+    Outage,
+    Period,
+    PowerGroup,
+    PowerSource,
+    StateChangeType,
+    Subscription,
+    next_generator_schedule_event,
+)
 import os
 import datetime
 from power_herald.config import get_config, round_datetime_to_interval
@@ -13,6 +25,8 @@ from power_herald.outage_data import day_outages
 from power_herald.messages import (
     append_notification_timestamp,
     format_clock,
+    generator_daily_schedule_message,
+    generator_mode_change_message,
     generator_state_change_message,
     get_message,
     group_state_change_message,
@@ -66,6 +80,7 @@ def generator_notification_message(
     state: StateChangeType,
     timestamp: datetime.datetime,
     maintenance_pause: bool = False,
+    scheduled: bool = False,
 ) -> str:
     if timestamp.tzinfo is None or timestamp.utcoffset() is None:
         timestamp = timestamp.replace(tzinfo=config.timezone)
@@ -74,8 +89,20 @@ def generator_notification_message(
     maintenance_window = None
     next_working_window = None
     maintenance_duration = None
+    next_scheduled_event = None
     if source.generator is not None:
-        if state == StateChangeType.ONLINE:
+        generator_mode = source.generator.mode
+        if not isinstance(generator_mode, GeneratorMode):
+            generator_mode = GeneratorMode.ON_DEMAND
+        if generator_mode == GeneratorMode.SCHEDULED:
+            event = next_generator_schedule_event(source.generator.schedule, timestamp)
+            if event is not None:
+                generator_on, event_at = event
+                next_scheduled_event = (
+                    generator_on,
+                    format_clock(event_at.strftime("%H:%M")),
+                )
+        elif state == StateChangeType.ONLINE:
             maint_start = round_datetime_to_interval(
                 timestamp + datetime.timedelta(minutes=source.generator.work_duration_minutes),
                 config.generator_rounding,
@@ -88,7 +115,10 @@ def generator_notification_message(
                 config.generator_rounding,
             )
             maintenance_window = (maint_start.strftime("%H:%M"), maint_end.strftime("%H:%M"))
-        elif state == StateChangeType.OFFLINE and maintenance_pause:
+        elif (
+            state == StateChangeType.OFFLINE
+            and maintenance_pause
+        ):
             maintenance_duration = datetime.timedelta(
                 minutes=source.generator.maintenance_duration_minutes
             )
@@ -112,7 +142,133 @@ def generator_notification_message(
         next_working_window,
         maintenance_duration,
         event_time=format_clock(timestamp.strftime("%H:%M")),
+        next_scheduled_event=next_scheduled_event,
     )
+
+
+def related_generator_chats(session, source_id: int) -> dict[int, Chat]:
+    chats = {
+        chat.id: chat
+        for chat in session.query(Chat).filter_by(
+            source_id=source_id, enabled=True, is_private=True
+        ).all()
+    }
+    subscriptions = session.query(Subscription).filter_by(
+        source_id=source_id, enabled=True
+    ).all()
+    for subscription in subscriptions:
+        chat = session.query(Chat).filter_by(
+            id=subscription.chat_id, enabled=True
+        ).first()
+        if chat is not None:
+            chats[chat.id] = chat
+    return chats
+
+
+async def notify_generator_mode_change(source_id: int, timestamp: datetime.datetime) -> bool:
+    session = Session()
+    try:
+        source = session.get(PowerSource, source_id)
+        if source is None or source.generator is None:
+            return False
+        chats = related_generator_chats(session, source.id)
+        if not chats:
+            logger.warning("Generator %s mode changed but no related chats were found", source.name)
+        message = append_notification_timestamp(
+            generator_mode_change_message(
+                source.name,
+                source.generator.mode,
+                source.generator.schedule,
+            ),
+            timestamp,
+            timezone=config.timezone,
+        )
+        delivered = False
+        for chat in chats.values():
+            try:
+                await bot.send_message(
+                    chat.chat_id,
+                    message,
+                    message_thread_id=chat.thread_id,
+                )
+            except TelegramAPIError:
+                logger.exception(
+                    "Failed to notify chat %s about generator %s mode change",
+                    chat.chat_id,
+                    source.name,
+                )
+                continue
+            delivered = True
+            logger.info(
+                "Notified chat %s about generator %s mode change",
+                chat.chat_id,
+                source.name,
+            )
+        return delivered
+    finally:
+        session.close()
+
+
+async def notify_generator_daily_schedule(
+    source_id: int,
+    timestamp: datetime.datetime,
+) -> bool:
+    session = Session()
+    try:
+        source = session.get(PowerSource, source_id)
+        if (
+            source is None
+            or source.generator is None
+            or source.generator.mode != GeneratorMode.SCHEDULED
+        ):
+            return False
+        local_timestamp = (
+            timestamp.replace(tzinfo=config.timezone)
+            if timestamp.tzinfo is None or timestamp.utcoffset() is None
+            else timestamp.astimezone(config.timezone)
+        )
+        scheduled_for = local_timestamp.date()
+        chats = related_generator_chats(session, source.id)
+        message = append_notification_timestamp(
+            generator_daily_schedule_message(
+                source.name,
+                source.generator.schedule,
+            ),
+            timestamp,
+            timezone=config.timezone,
+        )
+        delivered = False
+        for chat in chats.values():
+            notification = session.query(GeneratorScheduleNotification).filter_by(
+                source_id=source.id,
+                chat_id=chat.id,
+                scheduled_for=scheduled_for,
+            ).first()
+            if notification is not None:
+                continue
+            try:
+                await bot.send_message(
+                    chat.chat_id,
+                    message,
+                    message_thread_id=chat.thread_id,
+                )
+            except TelegramAPIError:
+                logger.exception(
+                    "Failed to send daily generator schedule for %s to chat %s",
+                    source.name,
+                    chat.chat_id,
+                )
+                continue
+            session.add(GeneratorScheduleNotification(
+                source_id=source.id,
+                chat_id=chat.id,
+                scheduled_for=scheduled_for,
+            ))
+            session.commit()
+            delivered = True
+        return delivered
+    finally:
+        session.close()
 
 
 async def notify_state_change(
@@ -120,6 +276,7 @@ async def notify_state_change(
     state: StateChangeType,
     timestamp: datetime.datetime,
     maintenance_pause: bool = False,
+    scheduled: bool = False,
 ):
     session = Session()
     try:
@@ -128,7 +285,14 @@ async def notify_state_change(
             return
         subs = session.query(Subscription).filter_by(source_id=source.id, enabled=True).all()
         generator_message = (
-            generator_notification_message(session, source, state, timestamp, maintenance_pause)
+            generator_notification_message(
+                session,
+                source,
+                state,
+                timestamp,
+                maintenance_pause,
+                scheduled,
+            )
             if source.is_generator
             else None
         )

@@ -5,6 +5,7 @@ from typing import Any
 import yaml
 
 from power_herald.config import get_config
+from power_herald.models import GeneratorMode, validate_generator_schedule
 from power_herald.outage_data import day_outages, is_unspecified
 
 def _load_locale() -> dict[str, Any]:
@@ -92,7 +93,7 @@ def append_notification_timestamp(
     suffix = format_timestamp(timestamp, timezone)
     if markdown_v2:
         suffix = _escape_markdown_v2(suffix)
-    return f"{message}\n{suffix}"
+    return f"{message}\n\n_{suffix}_"
 
 
 def _clock_delta(start: str, end: str) -> datetime.timedelta:
@@ -161,6 +162,7 @@ def generator_state_change_message(
     maintenance_duration: datetime.timedelta | None = None,
     timestamp: datetime.datetime | None = None,
     event_time: str = "",
+    next_scheduled_event: tuple[bool, str] | None = None,
 ) -> str:
     state_key = state.lower()
     message_state_key = "paused" if maintenance_duration is not None else state_key
@@ -188,8 +190,52 @@ def generator_state_change_message(
         ))
     if next_working_window:
         parts.append(get_message("notification.generator.next_working_window", start=format_clock(next_working_window)))
+    if next_scheduled_event:
+        generator_on, start = next_scheduled_event
+        event_key = "next_online" if generator_on else "next_offline"
+        parts.append(get_message(
+            f"notification.generator.{event_key}",
+            source_name=source_name,
+            time=start,
+        ))
     message = "\n".join(parts)
     return append_notification_timestamp(message, timestamp) if timestamp else message
+
+
+def generator_mode_change_message(
+    source_name: str,
+    mode: GeneratorMode,
+    schedule: list[dict[str, Any]],
+) -> str:
+    parts = [
+        get_message(
+            f"generator.mode_changed.{mode.name.lower()}",
+            source_name=source_name,
+        )
+    ]
+    if mode == GeneratorMode.SCHEDULED:
+        for window in validate_generator_schedule(schedule):
+            key = "generator.schedule_window_generator" if window["generator"] else "generator.schedule_window_light"
+            parts.append(get_message(
+                key,
+                start=format_clock(window["start"]),
+                end=format_clock(window["end"]),
+            ))
+    return "\n".join(parts)
+
+def generator_daily_schedule_message(
+    source_name: str,
+    schedule: list[dict[str, Any]],
+) -> str:
+    parts = [get_message("generator.daily_schedule", source_name=source_name)]
+    for window in validate_generator_schedule(schedule):
+        key = "generator.schedule_window_generator" if window["generator"] else "generator.schedule_window_light"
+        parts.append(get_message(
+            key,
+            start=format_clock(window["start"]),
+            end=format_clock(window["end"]),
+        ))
+    return "\n".join(parts)
 
 
 def group_state_change_message(

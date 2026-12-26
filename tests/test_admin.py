@@ -19,7 +19,7 @@ with patch("sqlalchemy.create_engine"), patch("aiogram.Bot"):
 from power_herald.messages import get_message
 from power_herald.models import (
     Base, Chat, GeneratorSource, Period, PowerSource, PowerSourceType,
-    SourceState, StateChange, StateChangeType,
+    GeneratorMode, SourceState, StateChange, StateChangeType,
 )
 
 
@@ -168,6 +168,57 @@ class GeneratorControlHandlerTests(unittest.IsolatedAsyncioTestCase):
         )
         message.answer.assert_awaited_once_with("notification", reply_markup=keyboard)
 
+    async def test_admin_can_switch_generator_mode(self):
+        session = Mock()
+        source = Mock()
+        source.id = 7
+        source.name = "Generator"
+        source.generator.mode = GeneratorMode.ON_DEMAND
+        source.generator.schedule = [
+            {"start": "06:00", "end": "10:00", "generator": True},
+        ]
+        session.query.return_value.filter_by.return_value.first.return_value = source
+        context = Mock()
+        context.__enter__ = Mock(return_value=session)
+        context.__exit__ = Mock(return_value=False)
+        message = Mock()
+        message.text = "/generator 7 mode scheduled"
+        message.chat.id = 123
+        message.answer = AsyncMock()
+        with (
+            patch("power_herald.admin.Session", return_value=context),
+            patch("power_herald.admin.chat_is_admin", return_value=True),
+            patch(
+                "power_herald.admin.set_generator_mode",
+                new_callable=AsyncMock,
+                return_value=True,
+            ),
+            patch(
+                "power_herald.admin.config.now",
+                return_value=dt.datetime.now(dt.timezone.utc),
+            ),
+            patch("power_herald.admin._log_command"),
+        ):
+            await generator_cmd(message)
+
+        self.assertIn("06:00 - 10:00", message.answer.await_args.args[0])
+
+    async def test_non_admin_cannot_switch_generator_mode(self):
+        message = Mock()
+        message.text = "/generator 7 mode scheduled"
+        message.chat.id = 123
+        message.answer = AsyncMock()
+        with (
+            patch("power_herald.admin.chat_is_admin", return_value=False),
+            patch("power_herald.admin._log_command"),
+            patch("power_herald.admin._log_command_warning"),
+        ):
+            await generator_cmd(message)
+
+        message.answer.assert_awaited_once_with(
+            get_message("admin.error.not_authorized")
+        )
+
 
 class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -220,6 +271,7 @@ class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
             7, StateChangeType.OFFLINE,
             dt.datetime(2026, 1, 2, 0, 15, tzinfo=self.now.tzinfo),
             maintenance_pause=True,
+            scheduled=False,
         )
         with self.sessions() as session:
             changes = session.query(StateChange).order_by(StateChange.id).all()
@@ -262,6 +314,15 @@ class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
         message.answer.assert_awaited_once_with(get_message("admin.error.generator_private_only"))
         with self.sessions() as session:
             self.assertEqual(session.query(StateChange).count(), 0)
+
+    async def test_manual_start_is_allowed_in_scheduled_mode(self):
+        with self.sessions() as session:
+            session.get(GeneratorSource, 7).mode = GeneratorMode.SCHEDULED
+            session.commit()
+
+        message = await self.command("/generator start 00:15")
+
+        self.assertIn("Запущено Generator", message.answer.await_args.args[0])
 
     def test_dst_ambiguous_time_is_rejected_and_nonexistent_time_uses_yesterday(self):
         zone = ZoneInfo("Europe/Kyiv")

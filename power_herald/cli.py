@@ -18,6 +18,8 @@ from power_herald.models import (
     Chat,
     Emergency,
     EmergencyNotification,
+    GeneratorMode,
+    GeneratorScheduleNotification,
     GeneratorSource,
     GeneratorStopNotification,
     MaintenanceMode,
@@ -38,6 +40,7 @@ from power_herald.models import (
     OutageGroup,
     OutageReminderNotification,
     WeeklyStatisticsNotification,
+    validate_generator_schedule,
 )
 
 
@@ -83,6 +86,20 @@ def parse_outage_group_id(value: str) -> int | None:
         return int(value)
     except ValueError as error:
         raise argparse.ArgumentTypeError("use an outage group ID or null") from error
+
+
+def parse_generator_mode(value: str) -> GeneratorMode:
+    try:
+        return GeneratorMode[value.lower().replace("-", "_").upper()]
+    except KeyError as error:
+        raise argparse.ArgumentTypeError("must be one of: on-demand, scheduled") from error
+
+
+def parse_generator_schedule(value: str) -> list[dict[str, Any]]:
+    try:
+        return validate_generator_schedule(json.loads(value))
+    except (json.JSONDecodeError, ValueError) as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 def enum_value(enum_type: type, value: str) -> Any:
@@ -140,6 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
         "secret": {}, "address": {}, "ping_method": {"type": lambda value: enum_value(PingMethod, value)},
         "enabled": {"type": int}, "is_generator": {"type": int}, "description": {}, "work_duration_minutes": {"type": int},
         "maintenance_duration_minutes": {"type": int},
+        "mode": {"type": parse_generator_mode}, "schedule": {"type": parse_generator_schedule},
     })
     add_entity_commands(commands, "group-sources", {
         "group_id": {"required": True, "type": int},
@@ -205,6 +223,17 @@ def build_parser() -> argparse.ArgumentParser:
     generator_notifications.add_argument("--to", dest="to_time", type=parse_datetime)
     generator_notifications.add_argument("--json", action="store_true")
 
+    generator_schedules = commands.add_parser(
+        "generator-schedule-notifications",
+        help="list daily generator schedule notifications",
+    )
+    generator_schedules.add_argument("--source-id", type=int)
+    generator_schedules.add_argument("--chat-id", type=int)
+    generator_schedules.add_argument("--scheduled-for", type=parse_date)
+    generator_schedules.add_argument("--from", dest="from_time", type=parse_datetime)
+    generator_schedules.add_argument("--to", dest="to_time", type=parse_datetime)
+    generator_schedules.add_argument("--json", action="store_true")
+
     outage_reminders = commands.add_parser(
         "outage-reminders", help="list scheduled outage reminders"
     )
@@ -236,6 +265,8 @@ def serialize(record: Any) -> dict[str, Any]:
             "ping_method": None if passive is None else passive.ping_method.name.lower(),
             "work_duration_minutes": None if generator is None else generator.work_duration_minutes,
             "maintenance_duration_minutes": None if generator is None else generator.maintenance_duration_minutes,
+            "mode": None if generator is None else generator.mode.value,
+            "schedule": None if generator is None else generator.schedule,
         })
     return result
 
@@ -288,7 +319,12 @@ def apply_source_type_values(source: PowerSource, arguments: argparse.Namespace)
     elif source.type == PowerSourceType.MANUAL and source.is_generator:
         source.passive = None
         subtype = source.generator
-        fields = ("work_duration_minutes", "maintenance_duration_minutes")
+        fields = (
+            "work_duration_minutes",
+            "maintenance_duration_minutes",
+            "mode",
+            "schedule",
+        )
         subtype_model = GeneratorSource
     else:
         source.passive = None
@@ -296,7 +332,10 @@ def apply_source_type_values(source: PowerSource, arguments: argparse.Namespace)
         return
 
     values = {field: getattr(arguments, field, None) for field in fields}
-    if subtype is None and any(value is not None for value in values.values()):
+    if subtype is None and (
+        any(value is not None for value in values.values())
+        or subtype_model is GeneratorSource
+    ):
         subtype = subtype_model()
         if source.type == PowerSourceType.PASSIVE:
             source.passive = subtype
@@ -336,6 +375,11 @@ def list_notifications(session: Session, model: Any, arguments: argparse.Namespa
             query = query.filter(model.state_change_id == arguments.state_change_id)
         if arguments.chat_id is not None:
             query = query.filter(model.chat_id == arguments.chat_id)
+    if model is GeneratorScheduleNotification:
+        if arguments.chat_id is not None:
+            query = query.filter(model.chat_id == arguments.chat_id)
+        if arguments.scheduled_for is not None:
+            query = query.filter(model.scheduled_for == arguments.scheduled_for)
     if model is OutageReminderNotification:
         if arguments.chat_id is not None:
             query = query.filter(model.chat_id == arguments.chat_id)
@@ -426,6 +470,7 @@ def run(arguments: argparse.Namespace) -> int:
                                    "emergency-notifications": EmergencyNotification,
                                    "weekly-notifications": WeeklyStatisticsNotification,
                                    "generator-stop-notifications": GeneratorStopNotification,
+                                   "generator-schedule-notifications": GeneratorScheduleNotification,
                                    "outage-reminders": OutageReminderNotification}
             if arguments.command in history_models:
                 output(list_history(session, history_models[arguments.command], arguments), arguments.json)

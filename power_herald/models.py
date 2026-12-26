@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import datetime
 import enum
+import re
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -33,6 +35,96 @@ class PingMethod(enum.Enum):
     HTTP = "http"
     PING = "ping"
     TCP = "tcp"
+
+class GeneratorMode(enum.Enum):
+    ON_DEMAND = "on_demand"
+    SCHEDULED = "scheduled"
+
+def default_generator_schedule() -> list[dict[str, Any]]:
+    return [
+        {"start": "06:00", "end": "10:00", "generator": True},
+        {"start": "10:00", "end": "11:00", "generator": False},
+        {"start": "11:00", "end": "14:00", "generator": True},
+        {"start": "14:00", "end": "15:00", "generator": False},
+        {"start": "15:00", "end": "18:00", "generator": True},
+        {"start": "18:00", "end": "19:00", "generator": False},
+        {"start": "19:00", "end": "23:00", "generator": True},
+    ]
+
+def validate_generator_schedule(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or not value:
+        raise ValueError("generator schedule must be a non-empty JSON array")
+    schedule = []
+    previous_end = None
+    for index, window in enumerate(value):
+        if (
+            not isinstance(window, dict)
+            or set(window) != {"start", "end", "generator"}
+            or not isinstance(window["start"], str)
+            or not isinstance(window["end"], str)
+            or not isinstance(window["generator"], bool)
+        ):
+            raise ValueError(
+                f"generator schedule item {index} must contain start, end, and boolean generator"
+            )
+        try:
+            if not re.fullmatch(r"[0-9]{2}:[0-9]{2}", window["start"]):
+                raise ValueError
+            if not re.fullmatch(r"[0-9]{2}:[0-9]{2}", window["end"]):
+                raise ValueError
+            start = datetime.time.fromisoformat(window["start"])
+            end = datetime.time.fromisoformat(window["end"])
+        except ValueError as error:
+            raise ValueError(
+                f"generator schedule item {index} must use HH:MM times"
+            ) from error
+        if start >= end:
+            raise ValueError(f"generator schedule item {index} end must be after start")
+        if previous_end is not None and start < previous_end:
+            raise ValueError("generator schedule items must be ordered and non-overlapping")
+        previous_end = end
+        schedule.append({
+            "start": window["start"],
+            "end": window["end"],
+            "generator": window["generator"],
+        })
+    return schedule
+
+def scheduled_generator_state(
+    schedule: list[dict[str, Any]],
+    at: datetime.datetime,
+) -> bool:
+    clock = at.time().replace(tzinfo=None)
+    for window in validate_generator_schedule(schedule):
+        start = datetime.time.fromisoformat(window["start"])
+        end = datetime.time.fromisoformat(window["end"])
+        if start <= clock < end:
+            return window["generator"]
+    return False
+
+def next_generator_schedule_event(
+    schedule: list[dict[str, Any]],
+    at: datetime.datetime,
+) -> tuple[bool, datetime.datetime] | None:
+    validated = validate_generator_schedule(schedule)
+    timezone = at.tzinfo or datetime.timezone.utc
+    local_at = at.astimezone(timezone)
+    boundaries: set[datetime.datetime] = set()
+    for day_offset in range(3):
+        date = local_at.date() + datetime.timedelta(days=day_offset)
+        for window in validated:
+            for field in ("start", "end"):
+                clock = datetime.time.fromisoformat(window[field])
+                boundaries.add(datetime.datetime.combine(date, clock, tzinfo=timezone))
+    for boundary in sorted(boundaries):
+        if boundary <= local_at:
+            continue
+        if (
+            scheduled_generator_state(validated, boundary - datetime.timedelta(microseconds=1))
+            != (next_state := scheduled_generator_state(validated, boundary))
+        ):
+            return next_state, boundary
+    return None
 
 class PowerSource(Base):
     __tablename__ = 'power_sources'
@@ -78,6 +170,12 @@ class GeneratorSource(Base):
     source_id: Mapped[int] = mapped_column(ForeignKey('power_sources.id'), primary_key=True)
     work_duration_minutes: Mapped[int] = mapped_column(Integer, default=240)
     maintenance_duration_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    mode: Mapped[GeneratorMode] = mapped_column(
+        Enum(GeneratorMode), default=GeneratorMode.ON_DEMAND, nullable=False
+    )
+    schedule: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=default_generator_schedule, nullable=False
+    )
     source: Mapped[PowerSource] = relationship(back_populates='generator')
 
 class PowerGroup(Base):
@@ -146,6 +244,17 @@ class GeneratorStopNotification(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     state_change_id: Mapped[int] = mapped_column(ForeignKey('state_changes.id'), nullable=False)
     chat_id: Mapped[int] = mapped_column(ForeignKey('chats.id'), nullable=False)
+    posted_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+class GeneratorScheduleNotification(Base):
+    __tablename__ = 'generator_schedule_notifications'
+    __table_args__ = (UniqueConstraint('source_id', 'chat_id', 'scheduled_for'),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey('power_sources.id'), nullable=False)
+    chat_id: Mapped[int] = mapped_column(ForeignKey('chats.id'), nullable=False)
+    scheduled_for: Mapped[datetime.date] = mapped_column(Date, nullable=False)
     posted_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

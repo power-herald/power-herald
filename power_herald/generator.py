@@ -5,8 +5,22 @@ from sqlalchemy import create_engine
 from power_herald.config import get_config, round_datetime_to_interval
 from power_herald.lifecycle import use_stop_event
 from power_herald.messages import append_notification_timestamp, format_duration, get_message
-from power_herald.models import Chat, GeneratorStopNotification, PowerSource, PowerSourceType, StateChangeType
-from power_herald.notify import bot, notify_state_change
+from power_herald.models import (
+    Chat,
+    GeneratorMode,
+    GeneratorStopNotification,
+    PowerSource,
+    PowerSourceType,
+    StateChangeType,
+    scheduled_generator_state,
+    validate_generator_schedule,
+)
+from power_herald.notify import (
+    bot,
+    notify_generator_daily_schedule,
+    notify_generator_mode_change,
+    notify_state_change,
+)
 from power_herald.state_store import latest_change, latest_state, record_change, record_state
 import asyncio
 import datetime
@@ -27,6 +41,8 @@ async def send_stop_reminders() -> None:
         sources = session.query(PowerSource).filter_by(enabled=True, is_generator=True).all()
         for source in sources:
             if source.generator is None:
+                continue
+            if source.generator.mode == GeneratorMode.SCHEDULED:
                 continue
             change = latest_change(session, source.id, stable_only=True)
             state = latest_state(session, source.id, stable_only=True)
@@ -84,13 +100,10 @@ async def send_stop_reminders() -> None:
 async def main(stop_event=None, ready_event=None):
     stop_event = use_stop_event(stop_event)
     try:
-        lead_time = config.generator_stop_reminder
         if ready_event is not None:
             ready_event.set()
-        if lead_time is None:
-            await stop_event.wait()
-            return
         while not stop_event.is_set():
+            await apply_generator_schedules()
             await send_stop_reminders()
             try:
                 await asyncio.wait_for(stop_event.wait(), timeout=1)
@@ -105,13 +118,14 @@ async def set_generator_state(
     state: StateChangeType,
     maintenance_pause: bool = False,
     timestamp: datetime.datetime | None = None,
+    scheduled: bool = False,
 ) -> bool:
     """Change a generator state and notify subscribed chats."""
     session = Session()
     source = session.query(PowerSource).filter_by(
-        id=source_id, type=PowerSourceType.MANUAL, enabled=True
+        id=source_id, type=PowerSourceType.MANUAL, enabled=True, is_generator=True
     ).first()
-    if not source:
+    if not source or source.generator is None:
         session.close()
         return False
 
@@ -125,8 +139,95 @@ async def set_generator_state(
         session.commit()
         logger.warning("Generator %s state changed to %s", source.name, state.value)
         session.close()
-        await notify_state_change(source.id, state, timestamp, maintenance_pause=maintenance_pause)
+        await notify_state_change(
+            source.id,
+            state,
+            timestamp,
+            maintenance_pause=maintenance_pause,
+            scheduled=scheduled,
+        )
         return True
     
     session.close()
     return False
+
+
+async def apply_generator_schedules(
+    now: datetime.datetime | None = None,
+) -> list[int]:
+    now = now or config.now()
+    local_now = (
+        now.replace(tzinfo=config.timezone)
+        if now.tzinfo is None or now.utcoffset() is None
+        else now.astimezone(config.timezone)
+    )
+    with Session() as session:
+        sources = session.query(PowerSource).filter_by(
+            enabled=True,
+            is_generator=True,
+            type=PowerSourceType.MANUAL,
+        ).all()
+        source_ids = [
+            source.id
+            for source in sources
+            if source.generator is not None
+            and source.generator.mode == GeneratorMode.SCHEDULED
+        ]
+    changed = []
+    for source_id in source_ids:
+        with Session() as session:
+            source = session.get(PowerSource, source_id)
+            if (
+                source is None
+                or not source.enabled
+                or source.generator is None
+                or source.generator.mode != GeneratorMode.SCHEDULED
+            ):
+                continue
+            desired = (
+                StateChangeType.ONLINE
+                if scheduled_generator_state(source.generator.schedule, local_now)
+                else StateChangeType.OFFLINE
+            )
+            first_start = datetime.time.fromisoformat(
+                validate_generator_schedule(source.generator.schedule)[0]["start"]
+            )
+            current = latest_state(session, source_id, stable_only=True)
+        if local_now.time().replace(tzinfo=None) >= first_start:
+            await notify_generator_daily_schedule(source_id, local_now)
+        if current is not None and current.state == desired:
+            continue
+        if await set_generator_state(
+            source_id,
+            desired,
+            timestamp=local_now,
+            scheduled=True,
+        ):
+            changed.append(source_id)
+    return changed
+
+
+async def set_generator_mode(
+    source_id: int,
+    mode: GeneratorMode,
+    timestamp: datetime.datetime | None = None,
+) -> bool:
+    timestamp = timestamp or config.now()
+    with Session() as session:
+        source = session.query(PowerSource).filter_by(
+            id=source_id,
+            type=PowerSourceType.MANUAL,
+            enabled=True,
+            is_generator=True,
+        ).first()
+        if source is None or source.generator is None:
+            return False
+        if source.generator.mode == mode:
+            return False
+        source.generator.mode = mode
+        session.commit()
+        logger.warning("Generator %s mode changed to %s", source.name, mode.value)
+    await notify_generator_mode_change(source_id, timestamp)
+    if mode == GeneratorMode.SCHEDULED:
+        await apply_generator_schedules(timestamp)
+    return True

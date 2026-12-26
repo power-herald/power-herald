@@ -8,11 +8,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 with patch("sqlalchemy.create_engine"), patch("aiogram.Bot"):
-    from power_herald.generator import send_stop_reminders
+    from power_herald.generator import apply_generator_schedules, send_stop_reminders
 
 from power_herald.models import (
     Base, Chat, GeneratorSource, GeneratorStopNotification, PowerSource,
-    PowerSourceType, SourceState, StateChange, StateChangeType,
+    GeneratorMode, PowerSourceType, SourceState, StateChange, StateChangeType,
 )
 from power_herald.cli import build_parser, list_notifications
 
@@ -51,6 +51,10 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
             patch("power_herald.generator.Session", self.sessions),
             patch("power_herald.generator.config", self.config),
             patch("power_herald.generator.bot", self.bot),
+            patch(
+                "power_herald.generator.notify_generator_daily_schedule",
+                new_callable=AsyncMock,
+            ),
         ]
         for item in self.patches:
             item.start()
@@ -139,6 +143,30 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_disabled_reminder_does_not_send(self):
         self.config.generator_stop_reminder = None
+        await send_stop_reminders()
+        self.bot.send_message.assert_not_awaited()
+
+    async def test_scheduled_mode_applies_boundaries_and_skips_stop_reminder(self):
+        with self.sessions() as session:
+            session.get(GeneratorSource, 1).mode = GeneratorMode.SCHEDULED
+            session.commit()
+        self.now = dt.datetime(2026, 1, 1, 10, 0, tzinfo=dt.timezone.utc)
+        with patch(
+            "power_herald.generator.notify_state_change",
+            new_callable=AsyncMock,
+        ) as notify:
+            changed = await apply_generator_schedules()
+
+        self.assertEqual(changed, [1])
+        notify.assert_awaited_once_with(
+            1,
+            StateChangeType.OFFLINE,
+            self.now,
+            maintenance_pause=False,
+            scheduled=True,
+        )
+        self.now = dt.datetime(2026, 1, 1, 19, 0, tzinfo=dt.timezone.utc)
+        self.bot.send_message.reset_mock()
         await send_stop_reminders()
         self.bot.send_message.assert_not_awaited()
 
