@@ -18,6 +18,7 @@ placeholder names intact when customizing a message.
   - [Gentoo (recommended)](#gentoo-recommended)
   - [Debian / Ubuntu / Linux Mint](#debian--ubuntu--linux-mint)
   - [Manual / development setup](#manual--development-setup)
+  - [Running tests](#running-tests)
   - [Docker](#docker)
   - [Database CLI](#database-cli)
 - [Configuration](#configuration)
@@ -157,6 +158,17 @@ pip install -e .
 ./ph-cli outage-groups add --external-id GPV38.1 --name "Kyiv GPV 38.1" --districts '["Дарницький", "Дарницкого"]'
 # assets/schema.sql is only for MariaDB/MySQL deployments.
 ```
+
+### Running tests
+
+From the project root, run the full `unittest` suite in the virtual environment:
+
+```bash
+venv/bin/python -m unittest discover -s tests
+```
+
+To run one test module, replace `discover -s tests` with its module name, for
+example `venv/bin/python -m unittest tests.test_config`.
 
 ### Docker
 
