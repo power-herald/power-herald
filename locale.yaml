@@ -67,7 +67,7 @@ generator:
   daily_schedule: "🗓 Графік генератора {source_name} на сьогодні:"
 
 notification:
-  timestamp: "{time}, {date}"
+  timestamp: "🏷 {time}, {date}"
   source:
     online: "✅ Світло з'явилось ({source_name})" # {source_description}
     offline: "❌ Світло зникло ({source_name})" # {source_description}
@@ -80,9 +80,9 @@ notification:
     offline: "⏹ Зупинено {source_name} о {time}"
     next_online: "⏭ Наступний запуск {source_name} за графіком о {time}"
     next_offline: "⏭ Наступна зупинка {source_name} за графіком о {time}"
-    paused: "🚧 Технічна перерва {source_name} о {time}"
+    paused: "🚧 Технічна зупинка {source_name} о {time}"
     offline_duration: "⏱ Працював: {duration}"
-    maintenance_duration: "⏭ Технічна перерва на {duration} до {start}"
+    maintenance_duration: "⏭ Перерва на {duration} до {start}"
     maintenance_window: "⏭ Технічна перерва {start} - {end}"
   group:
     online: "✅ Світло з'явилось ({group_name})" # {group_description}
