@@ -65,7 +65,7 @@ class OutageReminderTests(unittest.IsolatedAsyncioTestCase):
         await send_outage_reminders()
         await send_outage_reminders()
         self.bot.send_message.assert_awaited_once_with(
-            "101", "Outage in 10m, scheduled at 10:00\\.\n\n"
+            "101", "Outage in 10m, scheduled at 10:00\\.\n"
                    "_09:50, 01\\.01\\.2026_",
             message_thread_id=42,
             parse_mode="MarkdownV2",

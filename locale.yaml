@@ -53,7 +53,7 @@ generator:
   paused: "⏸ Генератор {source_name} призупинено."
   stopped: "⏹ Генератор {source_name} зупинено."
   already_in_state: "Генератор {source_name} вже {state}."
-  time_to_stop: "За {duration} необхідно зупинити генератор {source_name} на технічну перерву."
+  time_to_stop: "За {duration} необхідно зупинити {source_name} на технічну перерву."
   mode_changed:
     scheduled: "🗓 Для {source_name} увімкнено роботу *за графіком*, ліфти/вода/тепло працюють за графіком:"
     on_demand: "✋ Для {source_name} увімкнено роботу *за потребою*."
@@ -76,15 +76,14 @@ notification:
     online_fake: "⏱ Хибне відключення на {duration}"
     offline_fake: "⏱ Хибне включення на {duration}"
   generator:
-    online: "⚠️ Запущено {source_name} о {time}"
-    offline: "⚠️ Зупинено {source_name} о {time}"
+    online: "▶ Запущено {source_name} о {time}"
+    offline: "⏹ Зупинено {source_name} о {time}"
     next_online: "⏭ Наступний запуск {source_name} за графіком о {time}"
     next_offline: "⏭ Наступна зупинка {source_name} за графіком о {time}"
-    paused: "⚠️ Технічна перерва {source_name} о {time}"
+    paused: "🚧 Технічна перерва {source_name} о {time}"
     offline_duration: "⏱ Працював: {duration}"
-    maintenance_duration: "⏱ Технічна перерва: {duration}"
-    maintenance_window: "⏱ Технічна перерва {start} - {end}"
-    next_working_window: "⏱ Кінець технічної перерви {start}"
+    maintenance_duration: "⏭ Технічна перерва на {duration} до {start}"
+    maintenance_window: "⏭ Технічна перерва {start} - {end}"
   group:
     online: "✅ Світло з'явилось ({group_name})" # {group_description}
     offline: "❌ Світло зникло ({group_name})" # {group_description}

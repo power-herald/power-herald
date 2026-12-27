@@ -24,7 +24,7 @@ class ScheduleMessageTests(unittest.TestCase):
 
         self.assertIn("*Today*", message)
         self.assertNotIn("**Today**", message)
-        self.assertTrue(message.endswith("\n\n_00:00, 20\\.11\\.2026_"))
+        self.assertTrue(message.endswith("\n_00:00, 20\\.11\\.2026_"))
 
 
 @mock_localization
@@ -49,7 +49,7 @@ class WeeklyStatisticsMessageTests(unittest.TestCase):
             dt.datetime(2026, 11, 23, 8, 5),
         )
 
-        self.assertTrue(message.endswith("\n\n_08:05, 23\\.11\\.2026_"))
+        self.assertTrue(message.endswith("\n_08:05, 23\\.11\\.2026_"))
 
 
 @mock_localization
@@ -61,7 +61,7 @@ class NotificationTimestampTests(unittest.TestCase):
             timezone=dt.timezone(dt.timedelta(hours=2)),
         )
 
-        self.assertEqual(message, "message\n\n_09:05, 01.01.2026_")
+        self.assertEqual(message, "message\n_09:05, 01.01.2026_")
 
     def test_markdown_v2_escapes_message_and_footer_without_escaping_italics(self):
         message = append_notification_timestamp(
@@ -73,7 +73,7 @@ class NotificationTimestampTests(unittest.TestCase):
 
         self.assertEqual(
             message,
-            "Generator \\(main\\)\\.\n\n_09:05, 01\\.01\\.2026_",
+            "Generator \\(main\\)\\.\n_09:05, 01\\.01\\.2026_",
         )
 
 
@@ -92,8 +92,7 @@ class GeneratorStateChangeMessageTests(unittest.TestCase):
         self.assertEqual(
             message,
             "Generator paused generator at 11:00\n"
-            "Maintenance for 1h 30m\n"
-            "Work resumes at 12:30",
+            "Maintenance for 1h 30m until 12:30",
         )
 
     def test_stop_does_not_mention_maintenance(self):

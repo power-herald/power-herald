@@ -74,8 +74,7 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
         message, round_time = self._message(StateChangeType.OFFLINE, maintenance_pause=True)
 
         self.assertTrue(message.startswith("Generator paused Generator at 10:00"))
-        self.assertIn("Maintenance for 30m", message)
-        self.assertIn("Work resumes at 09:00", message)
+        self.assertIn("Maintenance for 30m until 09:00", message)
         self.assertEqual(round_time.call_count, 1)
 
     def test_stopped_includes_offline_duration(self):

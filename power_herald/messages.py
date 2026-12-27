@@ -96,7 +96,7 @@ def append_notification_timestamp(
         if not message_escaped:
             message = _escape_markdown_v2(message)
         suffix = _escape_markdown_v2(suffix)
-    return f"{message}\n\n_{suffix}_"
+    return f"{message}\n_{suffix}_"
 
 
 def _clock_delta(start: str, end: str) -> datetime.timedelta:
@@ -181,10 +181,11 @@ def generator_state_change_message(
     if duration and state_key == "offline":
         duration_key = f"notification.generator.{state_key}_duration"
         parts.append(get_message(duration_key, duration=format_duration(duration)))
-    if maintenance_duration is not None:
+    if maintenance_duration is not None and next_working_window:
         parts.append(get_message(
             "notification.generator.maintenance_duration",
             duration=format_duration(maintenance_duration),
+            start=format_clock(next_working_window),
         ))
     if maintenance_window:
         parts.append(get_message(
@@ -192,8 +193,6 @@ def generator_state_change_message(
             start=format_clock(maintenance_window[0]),
             end=format_clock(maintenance_window[1]),
         ))
-    if next_working_window:
-        parts.append(get_message("notification.generator.next_working_window", start=format_clock(next_working_window)))
     if next_scheduled_event:
         generator_on, start = next_scheduled_event
         event_key = "next_online" if generator_on else "next_offline"

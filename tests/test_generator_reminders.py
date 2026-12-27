@@ -74,7 +74,7 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
         await send_stop_reminders()
         self.bot.send_message.assert_awaited_once_with(
             "101",
-            "In 15m, stop generator Generator for maintenance\\.\n\n"
+            "In 15m, stop generator Generator for maintenance\\.\n"
             "_08:45, 01\\.01\\.2026_",
             message_thread_id=None,
             parse_mode="MarkdownV2",
@@ -132,7 +132,7 @@ class GeneratorReminderTests(unittest.IsolatedAsyncioTestCase):
                 self.bot.send_message.assert_awaited_once_with(
                     "101",
                     f"In {expected}, stop generator Generator for maintenance\\."
-                    f"\n\n_{timestamp.replace('.', '\\.')}_",
+                    f"\n_{timestamp.replace('.', '\\.')}_",
                     message_thread_id=None,
                     parse_mode="MarkdownV2",
                 )
