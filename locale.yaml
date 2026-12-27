@@ -73,6 +73,8 @@ notification:
     offline: "❌ Світло зникло ({source_name})" # {source_description}
     online_duration: "⏱ Не було {duration}"
     offline_duration: "⏱ Було {duration}"
+    online_fake: "⏱ Хибне відключення на {duration}"
+    offline_fake: "⏱ Хибне включення на {duration}"
   generator:
     online: "⚠️ Запущено {source_name} о {time}"
     offline: "⚠️ Зупинено {source_name} о {time}"

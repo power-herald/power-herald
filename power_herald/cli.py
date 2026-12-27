@@ -195,6 +195,8 @@ def build_parser() -> argparse.ArgumentParser:
         listing.add_argument("--source-id", type=int)
         if model in (SourceState, StateChange, Period):
             listing.add_argument("--state", type=lambda value: enum_value(StateChangeType, value))
+        if model is Period:
+            listing.add_argument("--is-fake", type=int, choices=(0, 1))
         listing.add_argument("--from", dest="from_time", type=parse_datetime)
         listing.add_argument("--to", dest="to_time", type=parse_datetime)
         listing.add_argument("--json", action="store_true")
@@ -377,6 +379,8 @@ def list_history(session: Session, model: Any, arguments: argparse.Namespace) ->
         query = query.filter(model.source_id == arguments.source_id)
     if arguments.state is not None:
         query = query.filter(model.state == arguments.state)
+    if model is Period and arguments.is_fake is not None:
+        query = query.filter(Period.is_fake == bool(arguments.is_fake))
     time_column = {SourceState: SourceState.last_updated_at, StateChange: StateChange.timestamp,
                    Period: Period.started_at}[model]
     if arguments.from_time is not None:

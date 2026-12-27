@@ -37,6 +37,7 @@ probing:
     timeout: 10s
   processor:
     delay: 20s
+    fake: 5m # Ignore state periods shorter than this duration
 
 notifications:
   track_next_scheduled_outage: true

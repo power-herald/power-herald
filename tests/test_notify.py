@@ -11,6 +11,7 @@ with patch("sqlalchemy.create_engine"), patch("aiogram.Bot"):
         generator_notification_message,
         notify_generator_daily_schedule,
         notify_generator_mode_change,
+        notify_state_change,
     )
 from power_herald.models import (
     Base,
@@ -18,6 +19,7 @@ from power_herald.models import (
     GeneratorMode,
     GeneratorScheduleNotification,
     GeneratorSource,
+    Period,
     PowerSource,
     PowerSourceType,
     StateChangeType,
@@ -319,4 +321,127 @@ class GeneratorModeNotificationTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(delivered)
         bot.send_message.assert_not_awaited()
+        engine.dispose()
+
+
+@mock_localization
+class StateChangeNotificationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_short_transition_reports_fake_duration(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(bind=engine)
+        with sessions() as session:
+            session.add_all([
+                PowerSource(
+                    id=3,
+                    name="Grid",
+                    type=PowerSourceType.MANUAL,
+                    enabled=True,
+                ),
+                Chat(id=1, chat_id="101", enabled=True),
+                Subscription(chat_id=1, source_id=3, enabled=True),
+                Period(
+                    id=1,
+                    source_id=3,
+                    started_at=dt.datetime(2026, 12, 27, 12, 11),
+                    finished_at=dt.datetime(2026, 12, 27, 13, 10),
+                    state=StateChangeType.ONLINE,
+                    is_fake=True,
+                ),
+                Period(
+                    id=2,
+                    source_id=3,
+                    started_at=dt.datetime(2026, 12, 27, 13, 10),
+                    finished_at=dt.datetime(2026, 12, 27, 13, 12),
+                    state=StateChangeType.OFFLINE,
+                    is_fake=True,
+                ),
+                Period(
+                    id=3,
+                    source_id=3,
+                    started_at=dt.datetime(2026, 12, 27, 12, 11),
+                    state=StateChangeType.ONLINE,
+                ),
+            ])
+            session.commit()
+
+        bot = SimpleNamespace(send_message=AsyncMock())
+        settings = SimpleNamespace(
+            admin_chat_ids=[],
+            notifications_track_next_scheduled_outage=False,
+            timezone=dt.timezone.utc,
+        )
+        with (
+            patch("power_herald.notify.Session", sessions),
+            patch("power_herald.notify.bot", bot),
+            patch("power_herald.notify.config", settings),
+        ):
+            await notify_state_change(
+                3,
+                StateChangeType.ONLINE,
+                dt.datetime(2026, 12, 27, 13, 12, tzinfo=dt.timezone.utc),
+            )
+
+        message = bot.send_message.await_args.args[1]
+        self.assertIn("False outage: 2m", message)
+        self.assertNotIn("Without power for", message)
+        engine.dispose()
+
+    async def test_duration_uses_last_non_fake_period(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(bind=engine)
+        with sessions() as session:
+            session.add_all([
+                PowerSource(
+                    id=3,
+                    name="Grid",
+                    type=PowerSourceType.MANUAL,
+                    enabled=True,
+                ),
+                Chat(id=1, chat_id="101", enabled=True),
+                Subscription(chat_id=1, source_id=3, enabled=True),
+                Period(
+                    source_id=3,
+                    started_at=dt.datetime(2026, 12, 27, 12, 11),
+                    finished_at=dt.datetime(2026, 12, 27, 13, 10),
+                    state=StateChangeType.ONLINE,
+                    is_fake=True,
+                ),
+                Period(
+                    source_id=3,
+                    started_at=dt.datetime(2026, 12, 27, 13, 10),
+                    finished_at=dt.datetime(2026, 12, 27, 13, 12),
+                    state=StateChangeType.OFFLINE,
+                    is_fake=True,
+                ),
+                Period(
+                    source_id=3,
+                    started_at=dt.datetime(2026, 12, 27, 12, 11),
+                    finished_at=dt.datetime(2026, 12, 27, 14),
+                    state=StateChangeType.ONLINE,
+                ),
+            ])
+            session.commit()
+
+        bot = SimpleNamespace(send_message=AsyncMock())
+        settings = SimpleNamespace(
+            admin_chat_ids=[],
+            notifications_track_next_scheduled_outage=False,
+            timezone=dt.timezone.utc,
+        )
+        with (
+            patch("power_herald.notify.Session", sessions),
+            patch("power_herald.notify.bot", bot),
+            patch("power_herald.notify.config", settings),
+        ):
+            await notify_state_change(
+                3,
+                StateChangeType.OFFLINE,
+                dt.datetime(2026, 12, 27, 14, tzinfo=dt.timezone.utc),
+            )
+
+        message = bot.send_message.await_args.args[1]
+        self.assertIn("Power was off for 1h 49m", message)
+        self.assertNotIn("2m", message)
         engine.dispose()

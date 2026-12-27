@@ -303,6 +303,11 @@ to round calculated generator event times (maintenance start/end and next
 working time) to the nearest interval before they are included in notifications.
 Durations use integer `s`, `m`, or `h` units.
 
+Set `probing.processor.fake` to the minimum stable state duration. It defaults
+to `5m`. Shorter periods are marked as fake, and the surrounding original-state
+period continues from its original start time. Fake periods remain in history
+but are excluded from state-change durations and weekly statistics.
+
 Set `notifications.next_scheduled_outage_reminder` to a duration such as `10m`
 to remind enabled chats before their assigned outage group's next scheduled
 offline period. Set it to `false` or omit it to disable reminders. Reminders use

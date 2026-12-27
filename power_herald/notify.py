@@ -155,6 +155,7 @@ def generator_notification_message(
     period = session.query(Period).filter(
         Period.source_id == source.id,
         Period.finished_at.isnot(None),
+        Period.is_fake.is_(False),
     ).order_by(Period.started_at.desc()).first()
     duration = period.finished_at - period.started_at if period and period.finished_at else None
     return generator_state_change_message(
@@ -332,10 +333,16 @@ async def notify_state_change(
             if not source.is_generator:
                 period = session.query(Period).filter(
                     Period.source_id == source.id,
-                    Period.finished_at.isnot(None)
-                ).order_by(Period.started_at.desc()).first()
+                    Period.finished_at.isnot(None),
+                ).order_by(Period.id.desc()).first()
                 duration = period.finished_at - period.started_at if period and period.finished_at else None
-                msg = state_change_message(source.name, source.description, state.value, duration)
+                msg = state_change_message(
+                    source.name,
+                    source.description,
+                    state.value,
+                    duration,
+                    fake=period.is_fake if period else False,
+                )
             else:
                 msg = generator_message
             outage_message = next_outage_message(session, source, state, timestamp)
@@ -372,6 +379,7 @@ async def notify_group_state_change(
             period = session.query(Period).filter(
                 Period.source_id == source.id,
                 Period.finished_at.isnot(None),
+                Period.is_fake.is_(False),
             ).order_by(Period.started_at.desc()).first()
             durations.append((source.name, period.finished_at - period.started_at if period and period.finished_at else None))
 

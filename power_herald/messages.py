@@ -144,12 +144,13 @@ def state_change_message(
     state: str,
     duration: datetime.timedelta | None = None,
     timestamp: datetime.datetime | None = None,
+    fake: bool = False,
 ) -> str:
     state_key = state.lower()
     message_key = f"notification.source.{state_key}"
     parts = [get_message(message_key, source_name=source_name, state=state.upper(), source_description=source_description or "")]
     if duration:
-        duration_key = f"notification.source.{state_key}_duration"
+        duration_key = f"notification.source.{state_key}_{'fake' if fake else 'duration'}"
         parts.append(get_message(duration_key, duration=format_duration(duration)))
     message = "\n".join(parts)
     return append_notification_timestamp(message, timestamp, markdown_v2=True) if timestamp else message

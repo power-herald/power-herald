@@ -69,6 +69,19 @@ class GeneratorReminderConfigTests(unittest.TestCase):
 
 
 class OutageStatisticDeviationConfigTests(unittest.TestCase):
+    def test_fake_state_duration_defaults_to_five_minutes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "config.yaml"
+            config_path.write_text("{}")
+            self.assertEqual(Config(str(config_path)).state_processor_fake, 300)
+
+            config_path.write_text(
+                "probing:\n"
+                "  processor:\n"
+                "    fake: 90s\n"
+            )
+            self.assertEqual(Config(str(config_path)).state_processor_fake, 90)
+
     def test_default_deviation_is_fifteen_minutes(self):
         with tempfile.TemporaryDirectory() as directory:
             config_path = Path(directory) / "config.yaml"

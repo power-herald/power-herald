@@ -195,6 +195,13 @@ class Config:
         return self.passive_probe_delay if value is None else parse_duration(value, "probing.processor.delay")
 
     @property
+    def state_processor_fake(self) -> int:
+        return parse_duration(
+            self.get("probing.processor.fake", "5m"),
+            "probing.processor.fake",
+        )
+
+    @property
     def notifications_track_next_scheduled_outage(self) -> bool:
         return self.get("notifications.track_next_scheduled_outage", True)
 

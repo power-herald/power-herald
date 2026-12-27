@@ -70,6 +70,7 @@ def compute_source_weekly_stats(
         session.query(Period)
         .filter(
             Period.source_id == source_id,
+            Period.is_fake.is_(False),
             Period.started_at < week_end_dt,
             or_(Period.finished_at.is_(None), Period.finished_at > week_start_dt),
         )

@@ -305,6 +305,7 @@ class Period(Base):
     started_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     finished_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     state: Mapped[StateChangeType] = mapped_column(Enum(StateChangeType), nullable=False)  # ONLINE/OFFLINE
+    is_fake: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False)
     source: Mapped[PowerSource] = relationship()
 
 class Chat(Base):

@@ -11,6 +11,16 @@ logger = logging.getLogger("outage")
 engine = create_engine(config.db_url, **config.db_engine_options)
 Session = sessionmaker(bind=engine)
 
+
+def _period_duration(started_at, finished_at):
+    if (started_at.tzinfo is None) != (finished_at.tzinfo is None):
+        if started_at.tzinfo is None:
+            started_at = started_at.replace(tzinfo=finished_at.tzinfo)
+        else:
+            finished_at = finished_at.replace(tzinfo=started_at.tzinfo)
+    return finished_at - started_at
+
+
 def record_outage_transition(session, source_id: int, state: StateChangeType, timestamp):
     if state not in (StateChangeType.ONLINE, StateChangeType.OFFLINE):
         return
@@ -23,14 +33,29 @@ def record_outage_transition(session, source_id: int, state: StateChangeType, ti
 
     open_period = session.query(Period).filter_by(
         source_id=source_id, finished_at=None
-    ).order_by(Period.started_at.desc()).first()
+    ).order_by(Period.id.desc()).first()
+    if open_period is not None and open_period.state == state:
+        return
+
+    new_started_at = timestamp
     if open_period is not None:
         open_period.finished_at = timestamp
+        duration = _period_duration(open_period.started_at, timestamp)
+        if duration.total_seconds() < config.state_processor_fake:
+            previous_period = session.query(Period).filter(
+                Period.source_id == source_id,
+                Period.id < open_period.id,
+            ).order_by(Period.id.desc()).first()
+            if previous_period is not None and previous_period.state == state:
+                previous_period.is_fake = True
+                open_period.is_fake = True
+                new_started_at = previous_period.started_at
 
     session.add(Period(
         source_id=source_id,
-        started_at=timestamp,
-        state=state
+        started_at=new_started_at,
+        state=state,
+        is_fake=False,
     ))
 
 def update_outage_periods():

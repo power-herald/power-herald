@@ -146,6 +146,7 @@ CREATE TABLE IF NOT EXISTS periods (
     started_at DATETIME NOT NULL,
     finished_at DATETIME NULL,
     state ENUM('ONLINE', 'OFFLINE') NOT NULL,
+    is_fake BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (id),
     CONSTRAINT fk_periods_source
         FOREIGN KEY (source_id) REFERENCES power_sources (id)

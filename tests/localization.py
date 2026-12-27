@@ -36,6 +36,8 @@ MOCK_LOCALE = {
             "offline": "Power offline: {source_name}",
             "online_duration": "Without power for {duration}",
             "offline_duration": "Power was off for {duration}",
+            "online_fake": "False outage: {duration}",
+            "offline_fake": "False power restoration: {duration}",
         },
         "generator": {
             "online": "Generator started {source_name} at {time}",
