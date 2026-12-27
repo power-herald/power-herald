@@ -288,8 +288,8 @@ async def main(stop_event=None, ready_event=None) -> None:
             now = config.now()
 
             # TODAY
-            if (config.outage_schedule_send_time_today is not None
-                and now.time() >= config.outage_schedule_send_time_today
+            if (config.outage_schedule_today is not None
+                and now.time() >= config.outage_schedule_today
             ):
                 try:
                     await send_schedule_once(
@@ -300,8 +300,8 @@ async def main(stop_event=None, ready_event=None) -> None:
                     logger.exception("Today's outage schedule send failed")
 
             # TOMORROW
-            if (config.outage_schedule_send_time_tomorrow is not None
-                and now.time() >= config.outage_schedule_send_time_tomorrow
+            if (config.outage_schedule_tomorrow is not None
+                and now.time() >= config.outage_schedule_tomorrow
             ):
                 try:
                     await send_schedule_once(
@@ -312,9 +312,9 @@ async def main(stop_event=None, ready_event=None) -> None:
                     logger.exception("Tomorrow's outage schedule send failed")
 
             # WEEKLY STATISTICS (every Monday)
-            if (config.outage_statistic_send_time_weekly is not None
+            if (config.outage_statistic_weekly is not None
                 and now.weekday() == 0
-                and now.time() >= config.outage_statistic_send_time_weekly
+                and now.time() >= config.outage_statistic_weekly
             ):
                 try:
                     await send_weekly_statistics_once(now.date())
@@ -332,8 +332,8 @@ async def main(stop_event=None, ready_event=None) -> None:
                     now.date(), schedule_time, tzinfo=now.tzinfo
                 )
                 for schedule_time in (
-                    config.outage_schedule_send_time_today,
-                    config.outage_schedule_send_time_tomorrow,
+                    config.outage_schedule_today,
+                    config.outage_schedule_tomorrow,
                 )
                 if schedule_time is not None
             ]

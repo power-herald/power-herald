@@ -9,8 +9,8 @@ messages are avoided.
 | Type | When it is sent | `posted_for` | Duplicate checks |
 | --- | --- | --- | --- |
 | `IMMEDIATE` | When `update_once()` sends an automatic update for the current day | The current day | Latest `IMMEDIATE`, `TOMORROW`, and `TODAY` notification for that target date |
-| `TODAY` | At `outages.schedule_send_time.today`, if today's schedule has offline or unspecified periods | The current day | Latest `TODAY` and `IMMEDIATE` notification for that target date |
-| `TOMORROW` | At `outages.schedule_send_time.tomorrow` | The next day | Latest `TOMORROW` notification for that target date |
+| `TODAY` | At `outages.schedule.today`, if today's schedule has offline or unspecified periods | The current day | Latest `TODAY` and `IMMEDIATE` notification for that target date |
+| `TOMORROW` | At `outages.schedule.tomorrow` | The next day | Latest `TOMORROW` notification for that target date |
 
 `posted_for` is the date the schedule describes, not necessarily the date the
 notification was sent. For example, a TOMORROW notification sent Monday for

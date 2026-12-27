@@ -174,9 +174,9 @@ Toggle maintenance mode for a source or globally. When enabled, probes and notif
 ### Weekly Outage Statistics
 
 The bot sends weekly statistics on Monday at the configured time. The default
-is `10:00`; configure it with `outages.statistic_send_time.weekly`, or set the
+is `10:00`; configure it with `outages.statistic.weekly`, or set the
 value to an empty string or `false` to disable the report. The
-`outages.statistic_send_time.deviation` value controls classification
+`outages.statistic.deviation` value controls classification
 tolerance and defaults to `15m` (maximum `2h`).
 
 Statistics cover the previous Monday through Sunday and are calculated from

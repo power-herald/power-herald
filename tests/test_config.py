@@ -75,7 +75,7 @@ class OutageStatisticDeviationConfigTests(unittest.TestCase):
             config_path.write_text("{}")
 
             self.assertEqual(
-                Config(str(config_path)).outage_statistic_send_time_deviation, 900
+                Config(str(config_path)).outage_statistic_deviation, 900
             )
 
     def test_deviation_can_be_configured_up_to_two_hours(self):
@@ -83,22 +83,22 @@ class OutageStatisticDeviationConfigTests(unittest.TestCase):
             config_path = Path(directory) / "config.yaml"
             config_path.write_text(
                 "outages:\n"
-                "  statistic_send_time:\n"
+                "  statistic:\n"
                 "    deviation: 15m\n"
             )
 
             self.assertEqual(
-                Config(str(config_path)).outage_statistic_send_time_deviation, 900
+                Config(str(config_path)).outage_statistic_deviation, 900
             )
 
             config_path.write_text(
                 "outages:\n"
-                "  statistic_send_time:\n"
+                "  statistic:\n"
                 "    deviation: 2h\n"
             )
 
             self.assertEqual(
-                Config(str(config_path)).outage_statistic_send_time_deviation, 7200
+                Config(str(config_path)).outage_statistic_deviation, 7200
             )
 
     def test_deviation_rejects_values_over_two_hours(self):
@@ -106,9 +106,29 @@ class OutageStatisticDeviationConfigTests(unittest.TestCase):
             config_path = Path(directory) / "config.yaml"
             config_path.write_text(
                 "outages:\n"
-                "  statistic_send_time:\n"
+                "  statistic:\n"
                 "    deviation: 121m\n"
             )
 
             with self.assertRaisesRegex(ValueError, "must not exceed two hours"):
-                Config(str(config_path)).outage_statistic_send_time_deviation
+                Config(str(config_path)).outage_statistic_deviation
+
+
+class OutageSendTimeConfigTests(unittest.TestCase):
+    def test_schedule_and_statistic_send_times_use_renamed_sections(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "config.yaml"
+            config_path.write_text(
+                "outages:\n"
+                "  schedule:\n"
+                "    today: '06:30'\n"
+                "    tomorrow: '21:15'\n"
+                "  statistic:\n"
+                "    weekly: '10:45'\n"
+            )
+
+            config = Config(str(config_path))
+
+            self.assertEqual(config.outage_schedule_today, dt.time(6, 30))
+            self.assertEqual(config.outage_schedule_tomorrow, dt.time(21, 15))
+            self.assertEqual(config.outage_statistic_weekly, dt.time(10, 45))

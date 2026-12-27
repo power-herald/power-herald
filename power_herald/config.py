@@ -250,54 +250,50 @@ class Config:
         return parse_duration(value, "generator.stop_reminder")
 
     @property
-    def outage_schedule_send_time_tomorrow(self) -> dt.time | None:
-        value = self.get("outages.schedule_send_time.tomorrow")
+    def outage_schedule_tomorrow(self) -> dt.time | None:
+        value = self.get("outages.schedule.tomorrow")
         if (isinstance(value, str) and value == "" ) or (isinstance(value, bool) and not value):
             return None
         if not isinstance(value, str):
-            raise ValueError("outages.schedule_send_time.tomorrow must be in HH:MM format")
+            raise ValueError("outages.schedule.tomorrow must be in HH:MM format")
         try:
             return dt.datetime.strptime(value, "%H:%M").time()
         except ValueError as error:
-            raise ValueError("outages.schedule_send_time.tomorrow must be in HH:MM format") from error
+            raise ValueError("outages.schedule.tomorrow must be in HH:MM format") from error
 
     @property
-    def outage_schedule_send_time_today(self) -> dt.time | None:
-        value = self.get("outages.schedule_send_time.today")
+    def outage_schedule_today(self) -> dt.time | None:
+        value = self.get("outages.schedule.today")
         if (isinstance(value, str) and value == "" ) or (isinstance(value, bool) and not value):
             return None
         if not isinstance(value, str):
-            raise ValueError("outages.schedule_send_time.today must be in HH:MM format")
+            raise ValueError("outages.schedule.today must be in HH:MM format")
         try:
             return dt.datetime.strptime(value, "%H:%M").time()
         except ValueError as error:
-            raise ValueError("outages.schedule_send_time.today must be in HH:MM format") from error
+            raise ValueError("outages.schedule.today must be in HH:MM format") from error
 
     @property
-    def outage_statistic_send_time_weekly(self) -> dt.time | None:
-        value = self.get("outages.statistic_send_time.weekly", "10:00")
+    def outage_statistic_weekly(self) -> dt.time | None:
+        value = self.get("outages.statistic.weekly", "10:00")
         if (isinstance(value, str) and value == "") or (isinstance(value, bool) and not value):
             return None
         if not isinstance(value, str):
-            raise ValueError("outages.statistic_send_time.weekly must be in HH:MM format")
+            raise ValueError("outages.statistic.weekly must be in HH:MM format")
         try:
             return dt.datetime.strptime(value, "%H:%M").time()
         except ValueError as error:
-            raise ValueError("outages.statistic_send_time.weekly must be in HH:MM format") from error
-
-    @property
-    def outage_statistic_send_time_deviation(self) -> int:
-        value = self.get("outages.statistic_send_time.deviation", "15m")
-        deviation = parse_duration(value, "outages.statistic_send_time.deviation")
-        if deviation > 2 * 60 * 60:
-            raise ValueError(
-                "outages.statistic_send_time.deviation must not exceed two hours"
-            )
-        return deviation
+            raise ValueError("outages.statistic.weekly must be in HH:MM format") from error
 
     @property
     def outage_statistic_deviation(self) -> int:
-        return self.outage_statistic_send_time_deviation
+        value = self.get("outages.statistic.deviation", "15m")
+        deviation = parse_duration(value, "outages.statistic.deviation")
+        if deviation > 2 * 60 * 60:
+            raise ValueError(
+                "outages.statistic.deviation must not exceed two hours"
+            )
+        return deviation
 
     @property
     def logging_level(self) -> str:

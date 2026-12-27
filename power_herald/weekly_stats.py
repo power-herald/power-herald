@@ -138,7 +138,7 @@ async def send_weekly_statistics_once(reference_date: dt.date) -> bool:
                     week_end,
                     now,
                     config.timezone,
-                    config.outage_statistic_send_time_deviation,
+                    config.outage_statistic_deviation,
                 )
                 message = weekly_statistics_message(
                     source.name,

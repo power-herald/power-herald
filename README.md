@@ -521,9 +521,9 @@ less than the deviation; otherwise, it is mixed. Every line ends with the total
 outage duration for that day in `hh:mm` format. Chart characters are localized
 in the `weekly_stats` section of `locale.yaml`.
 
-Configure the send time with `outages.statistic_send_time.weekly`; it defaults
+Configure the send time with `outages.statistic.weekly`; it defaults
 to Monday at `10:00`. Set it to an empty string or `false` to disable the report.
-Configure the two-hour deviation with `outages.statistic_send_time.deviation`;
+Configure the two-hour deviation with `outages.statistic.deviation`;
 it defaults to `15m` and may be set to at most `2h`.
 
 ### Example 2: Generator Activation
