@@ -21,8 +21,10 @@ from power_herald.models import (
     Base, Chat, GeneratorSource, Period, PowerSource, PowerSourceType,
     GeneratorMode, SourceState, StateChange, StateChangeType,
 )
+from tests.localization import mock_localization
 
 
+@mock_localization
 class ActivationRequestedMessageTests(unittest.TestCase):
     def test_chat_without_source_uses_source_independent_message(self):
         chat = Chat(id=12, title="Community")
@@ -43,6 +45,7 @@ class ActivationRequestedMessageTests(unittest.TestCase):
         )
 
 
+@mock_localization
 class GeneratorCommandTests(unittest.IsolatedAsyncioTestCase):
     async def _invoke_generator_command(self, current_state):
         chat = Mock(source_id=7)
@@ -100,6 +103,7 @@ class GeneratorCommandTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+@mock_localization
 class GeneratorControlHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def _invoke_handler(self, handler):
         message = Mock()
@@ -201,7 +205,7 @@ class GeneratorControlHandlerTests(unittest.IsolatedAsyncioTestCase):
         ):
             await generator_cmd(message)
 
-        self.assertIn("06:00 - 10:00", message.answer.await_args.args[0])
+        self.assertIn("06:00 - 10:00 generator", message.answer.await_args.args[0])
 
     async def test_non_admin_cannot_switch_generator_mode(self):
         message = Mock()
@@ -220,6 +224,7 @@ class GeneratorControlHandlerTests(unittest.IsolatedAsyncioTestCase):
         )
 
 
+@mock_localization
 class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.engine = create_engine("sqlite:///:memory:")
@@ -263,7 +268,7 @@ class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
         message = await self.command("/generator start 23:45")
         self.assertIn("00:00 - 06:00", message.answer.await_args.args[0])
         message = await self.command("/generator pause 00:15")
-        self.assertIn("30 хв.", message.answer.await_args.args[0])
+        self.assertIn("30m", message.answer.await_args.args[0])
         self.assertIn("06:00", message.answer.await_args.args[0])
         notify = self.patches[-1].target.notify_state_change
         self.assertEqual(notify.await_count, 2)
@@ -287,7 +292,7 @@ class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
     async def test_stop_without_time_uses_now(self):
         await self.command("/generator start 00:00")
         message = await self.command("/generator stop")
-        self.assertIn("30 хв.", message.answer.await_args.args[0])
+        self.assertIn("30m", message.answer.await_args.args[0])
         with self.sessions() as session:
             self.assertEqual(
                 session.query(StateChange).order_by(StateChange.id.desc()).first().timestamp,
@@ -326,7 +331,7 @@ class GeneratorTimedCommandTests(unittest.IsolatedAsyncioTestCase):
 
         message = await self.command("/generator start 00:15")
 
-        self.assertIn("Запущено Generator", message.answer.await_args.args[0])
+        self.assertIn("Generator started Generator", message.answer.await_args.args[0])
 
     def test_dst_ambiguous_time_is_rejected_and_nonexistent_time_uses_yesterday(self):
         zone = ZoneInfo("Europe/Kyiv")

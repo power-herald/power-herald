@@ -8,8 +8,10 @@ from power_herald.messages import (
     schedule_message,
     weekly_statistics_message,
 )
+from tests.localization import mock_localization
 
 
+@mock_localization
 class ScheduleMessageTests(unittest.TestCase):
     def test_updated_schedule_uses_markdown_v2_bold_markers(self):
         message = schedule_message(
@@ -20,11 +22,12 @@ class ScheduleMessageTests(unittest.TestCase):
             as_of=dt.datetime(2026, 11, 20),
         )
 
-        self.assertIn("*сьогодні*", message)
-        self.assertNotIn("**сьогодні**", message)
+        self.assertIn("*Today*", message)
+        self.assertNotIn("**Today**", message)
         self.assertTrue(message.endswith("\n\n_00:00, 20\\.11\\.2026_"))
 
 
+@mock_localization
 class WeeklyStatisticsMessageTests(unittest.TestCase):
     def test_summary_reports_online_and_offline_durations(self):
         days = [([], dt.timedelta()) for _ in range(7)]
@@ -32,8 +35,8 @@ class WeeklyStatisticsMessageTests(unittest.TestCase):
 
         message = weekly_statistics_message("source", "2026-11-16", "2026-11-22", days)
 
-        self.assertIn("○ 1 год\\. без світла,", message)
-        self.assertIn("◉ 6 дн\\. 23 год\\. зі світлом\\.", message)
+        self.assertIn("1h offline", message)
+        self.assertIn("6d 23h online", message)
 
     def test_report_includes_markdown_v2_timestamp(self):
         days = [([], dt.timedelta()) for _ in range(7)]
@@ -49,6 +52,7 @@ class WeeklyStatisticsMessageTests(unittest.TestCase):
         self.assertTrue(message.endswith("\n\n_08:05, 23\\.11\\.2026_"))
 
 
+@mock_localization
 class NotificationTimestampTests(unittest.TestCase):
     def test_timestamp_is_appended_in_configured_timezone(self):
         message = append_notification_timestamp(
@@ -73,6 +77,7 @@ class NotificationTimestampTests(unittest.TestCase):
         )
 
 
+@mock_localization
 class GeneratorStateChangeMessageTests(unittest.TestCase):
     def test_pause_includes_maintenance_duration_and_end_time(self):
         message = generator_state_change_message(
@@ -86,9 +91,9 @@ class GeneratorStateChangeMessageTests(unittest.TestCase):
 
         self.assertEqual(
             message,
-            "⚠️ Технічна перерва generator о 11:00\n"
-            "⏱ Технічна перерва: 1 год. 30 хв.\n"
-            "⏱ Кінець технічної перерви 12:30",
+            "Generator paused generator at 11:00\n"
+            "Maintenance for 1h 30m\n"
+            "Work resumes at 12:30",
         )
 
     def test_stop_does_not_mention_maintenance(self):
@@ -96,7 +101,7 @@ class GeneratorStateChangeMessageTests(unittest.TestCase):
             "generator", None, "offline", event_time="11:00"
         )
 
-        self.assertEqual(message, "⚠️ Зупинено generator о 11:00")
+        self.assertEqual(message, "Generator stopped generator at 11:00")
 
     def test_scheduled_event_is_added_after_duration(self):
         message = generator_state_change_message(
@@ -110,12 +115,13 @@ class GeneratorStateChangeMessageTests(unittest.TestCase):
 
         self.assertEqual(
             message,
-            "⚠️ Зупинено generator о 10:00\n"
-            "⏱ Працював: 1 год.\n"
-            "⏭ Наступний запуск generator за графіком о 11:00",
+            "Generator stopped generator at 10:00\n"
+            "Generator ran for 1h\n"
+            "Next generator start generator at 11:00",
         )
 
 
+@mock_localization
 class GroupStateChangeMessageTests(unittest.TestCase):
     def test_same_durations_are_reported_once(self):
         message = group_state_change_message(
@@ -125,7 +131,7 @@ class GroupStateChangeMessageTests(unittest.TestCase):
             [("first", dt.timedelta(hours=2)), ("second", dt.timedelta(hours=2))],
         )
 
-        self.assertEqual(message, "❌ Світло зникло (group)\n⏱ Було 2 год.")
+        self.assertEqual(message, "Group offline: group\nGroup was off for 2h")
 
     def test_durations_with_same_minute_period_are_reported_once(self):
         message = group_state_change_message(
@@ -138,7 +144,7 @@ class GroupStateChangeMessageTests(unittest.TestCase):
             ],
         )
 
-        self.assertEqual(message, "❌ Світло зникло (group)\n⏱ Було 1 хв.")
+        self.assertEqual(message, "Group offline: group\nGroup was off for 1m")
 
     def test_different_durations_are_reported_per_source(self):
         message = group_state_change_message(
@@ -150,7 +156,7 @@ class GroupStateChangeMessageTests(unittest.TestCase):
 
         self.assertEqual(
             message,
-            "✅ Світло з'явилось (group)\n⏱ first: не було 2 год.\n⏱ second: не було 1 год.",
+            "Group online: group\nfirst was without power for 2h\nsecond was without power for 1h",
         )
 
     def test_single_source_keeps_its_name_and_duration(self):
@@ -161,7 +167,7 @@ class GroupStateChangeMessageTests(unittest.TestCase):
             [("first", dt.timedelta(hours=2))],
         )
 
-        self.assertEqual(message, "❌ Світло зникло (group)\n⏱ first: було 2 год.")
+        self.assertEqual(message, "Group offline: group\nfirst was off for 2h")
 
     def test_unknown_duration_prevents_combining(self):
         message = group_state_change_message(
@@ -173,5 +179,5 @@ class GroupStateChangeMessageTests(unittest.TestCase):
 
         self.assertEqual(
             message,
-            "✅ Світло з'явилось (group)\n⏱ first: не було (невідомо)\n⏱ second: не було 2 год.",
+            "Group online: group\nPower is on for first\nsecond was without power for 2h",
         )

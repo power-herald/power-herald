@@ -13,8 +13,10 @@ with patch("sqlalchemy.create_engine"), patch("aiogram.Bot"):
 
 from power_herald.cli import build_parser, list_notifications
 from power_herald.models import Base, Chat, Outage, OutageGroup, OutageReminderNotification
+from tests.localization import mock_localization
 
 
+@mock_localization
 class OutageReminderTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.engine = create_engine("sqlite:///:memory:")
@@ -63,7 +65,7 @@ class OutageReminderTests(unittest.IsolatedAsyncioTestCase):
         await send_outage_reminders()
         await send_outage_reminders()
         self.bot.send_message.assert_awaited_once_with(
-            "101", "⏰ Світло зникне через 10 хв\\., за графіком о 10:00\\.\n\n"
+            "101", "Outage in 10m, scheduled at 10:00\\.\n\n"
                    "_09:50, 01\\.01\\.2026_",
             message_thread_id=42,
             parse_mode="MarkdownV2",
@@ -83,7 +85,7 @@ class OutageReminderTests(unittest.IsolatedAsyncioTestCase):
             await send_outage_reminders()
         self.bot.send_message.assert_not_awaited()
         await send_outage_reminders()
-        self.assertIn("1 хв\\.", self.bot.send_message.await_args.args[1])
+        self.assertIn("1m", self.bot.send_message.await_args.args[1])
         self.now += dt.timedelta(seconds=30)
         await send_outage_reminders()
         self.bot.send_message.assert_awaited_once()

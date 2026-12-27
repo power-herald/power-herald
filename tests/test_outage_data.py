@@ -23,6 +23,7 @@ from power_herald.outage_data import (
     prepare_messages,
 )
 from power_herald.schedule import send_messages, send_schedule_once, update_once
+from tests.localization import mock_localization
 
 
 class PrepareMessagesEmergencyTests(unittest.TestCase):
@@ -53,6 +54,7 @@ class PrepareMessagesEmergencyTests(unittest.TestCase):
                     self.assertEqual([result[group.name]["emergency"] for group in groups], expected)
 
 
+@mock_localization
 class StabilizingTests(unittest.TestCase):
     groups = [OutageGroup(external_id="1", name="first", districts=[])]
     # 2026-11-08 is Sunday, 2026-11-09 is Monday.
@@ -94,12 +96,13 @@ class StabilizingTests(unittest.TestCase):
         message = self._prepare(True, {})
         today_text = schedule_message_from_json(message, today=True, date=self.sunday.isoformat())
         tomorrow_text = schedule_message_from_json(message, today=False, date=self.monday.isoformat())
-        self.assertIn("стабілізаційні", today_text)
-        self.assertIn("стабілізаційні", tomorrow_text)
+        self.assertIn("Stabilizing today", today_text)
+        self.assertIn("Stabilizing tomorrow", tomorrow_text)
         plain = self._prepare(False, {})
-        self.assertNotIn("стабілізаційні", schedule_message_from_json(plain, date=self.sunday.isoformat()))
+        self.assertNotIn("Stabilizing", schedule_message_from_json(plain, date=self.sunday.isoformat()))
 
 
+@mock_localization
 class AutomaticEmergencyTests(unittest.IsolatedAsyncioTestCase):
     def seed_groups(self, engine, groups):
         Base.metadata.create_all(engine)

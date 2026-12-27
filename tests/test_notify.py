@@ -24,8 +24,10 @@ from power_herald.models import (
     Subscription,
     next_generator_schedule_event,
 )
+from tests.localization import mock_localization
 
 
+@mock_localization
 class GeneratorNotificationMessageTests(unittest.TestCase):
     def _message(self, state, period=None, maintenance_pause=False):
         source = Mock()
@@ -62,16 +64,16 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
     def test_started_includes_maintenance_window(self):
         message, round_time = self._message(StateChangeType.ONLINE)
 
-        self.assertTrue(message.startswith("⚠️ Запущено Generator о 10:00"))
-        self.assertIn("⏱ Технічна перерва 09:00 - 09:30", message)
+        self.assertTrue(message.startswith("Generator started Generator at 10:00"))
+        self.assertIn("Maintenance 09:00 - 09:30", message)
         self.assertEqual(round_time.call_count, 2)
 
     def test_paused_includes_maintenance_duration_and_next_working_window(self):
         message, round_time = self._message(StateChangeType.OFFLINE, maintenance_pause=True)
 
-        self.assertTrue(message.startswith("⚠️ Технічна перерва Generator о 10:00"))
-        self.assertIn("⏱ Технічна перерва: 30 хв.", message)
-        self.assertIn("⏱ Кінець технічної перерви 09:00", message)
+        self.assertTrue(message.startswith("Generator paused Generator at 10:00"))
+        self.assertIn("Maintenance for 30m", message)
+        self.assertIn("Work resumes at 09:00", message)
         self.assertEqual(round_time.call_count, 1)
 
     def test_stopped_includes_offline_duration(self):
@@ -82,8 +84,8 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
 
         message, round_time = self._message(StateChangeType.OFFLINE, period=period)
 
-        self.assertTrue(message.startswith("⚠️ Зупинено Generator о 10:00"))
-        self.assertIn("⏱ Працював: 2 год.", message)
+        self.assertTrue(message.startswith("Generator stopped Generator at 10:00"))
+        self.assertIn("Generator ran for 2h", message)
         round_time.assert_not_called()
 
     def test_maintenance_window_is_framed_by_running_hours(self):
@@ -131,8 +133,8 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
             dt.datetime(2025, 1, 1, 6, tzinfo=dt.timezone.utc),
         )
 
-        self.assertTrue(message.startswith("⚠️ Запущено Generator о 08:00"))
-        self.assertIn("⏭ Наступна зупинка Generator за графіком о 10:00", message)
+        self.assertTrue(message.startswith("Generator started Generator at 08:00"))
+        self.assertIn("Next generator stop Generator at 10:00", message)
 
     def test_scheduled_event_is_framed_by_running_hours(self):
         event = next_generator_schedule_event(
@@ -148,6 +150,7 @@ class GeneratorNotificationMessageTests(unittest.TestCase):
         )
 
 
+@mock_localization
 class GeneratorModeNotificationTests(unittest.IsolatedAsyncioTestCase):
     async def test_notifies_controller_and_subscriber_once_with_schedule(self):
         engine = create_engine("sqlite:///:memory:")
@@ -279,7 +282,7 @@ class GeneratorModeNotificationTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(delivered)
         message = bot.send_message.await_args.args[1]
-        self.assertIn("*за потребою*", message)
+        self.assertIn("on demand", message)
         self.assertNotIn("06:00 - 10:00", message)
         engine.dispose()
 
