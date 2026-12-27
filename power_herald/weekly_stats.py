@@ -6,7 +6,10 @@ from aiogram import Bot
 from sqlalchemy import create_engine, or_
 from sqlalchemy.orm import sessionmaker
 
-from power_herald.config import get_config
+from power_herald.config import (
+    DEFAULT_OUTAGE_STATISTIC_DEVIATION_SECONDS,
+    get_config,
+)
 from power_herald.messages import weekly_statistics_message
 from power_herald.models import (
     Base,
@@ -54,8 +57,12 @@ def compute_source_weekly_stats(
     week_end: dt.date,
     now: dt.datetime,
     tzinfo,
+    deviation_seconds: int = DEFAULT_OUTAGE_STATISTIC_DEVIATION_SECONDS,
 ) -> list[tuple[list[str], dt.timedelta]]:
-    """Return, per weekday (Mon..Sun), the 2-hour block statuses and total offline time."""
+    """Return per-weekday two-hour statuses and total offline durations."""
+    if not 0 < deviation_seconds <= 2 * 60 * 60:
+        raise ValueError("deviation_seconds must be greater than zero and at most two hours")
+
     week_start_dt = dt.datetime.combine(week_start, dt.time.min, tzinfo=tzinfo)
     week_end_dt = dt.datetime.combine(week_end, dt.time.min, tzinfo=tzinfo)
 
@@ -97,12 +104,12 @@ def compute_source_weekly_stats(
                 else:
                     block_offline_seconds += duration
             offline_seconds += block_offline_seconds
-            if online_seconds and block_offline_seconds:
-                blocks.append("mixed")
-            elif block_offline_seconds:
+            if block_offline_seconds < deviation_seconds:
+                blocks.append("online")
+            elif online_seconds < deviation_seconds:
                 blocks.append("offline")
             else:
-                blocks.append("online")
+                blocks.append("mixed")
         days.append((blocks, dt.timedelta(seconds=offline_seconds)))
     return days
 
@@ -124,7 +131,15 @@ async def send_weekly_statistics_once(reference_date: dt.date) -> bool:
                 if already_sent:
                     continue
 
-                days = compute_source_weekly_stats(session, source.id, week_start, week_end, now, config.timezone)
+                days = compute_source_weekly_stats(
+                    session,
+                    source.id,
+                    week_start,
+                    week_end,
+                    now,
+                    config.timezone,
+                    config.outage_statistic_send_time_deviation,
+                )
                 message = weekly_statistics_message(
                     source.name,
                     week_start.isoformat(),

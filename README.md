@@ -515,12 +515,16 @@ formatting untrusted values into a statement.
 
 The weekly report covers the previous Monday through Sunday and is calculated
 from the `periods` table. It contains one line for each weekday. Each chart
-character represents two hours: `█` means online, a blank means offline, and
-`░` means both states occurred during that two-hour block. Every line ends with
-the total outage duration for that day in `hh:mm` format.
+character represents two hours. A range is online when its total offline time is
+less than the configured deviation and offline when its total online time is
+less than the deviation; otherwise, it is mixed. Every line ends with the total
+outage duration for that day in `hh:mm` format. Chart characters are localized
+in the `weekly_stats` section of `locale.yaml`.
 
 Configure the send time with `outages.statistic_send_time.weekly`; it defaults
 to Monday at `10:00`. Set it to an empty string or `false` to disable the report.
+Configure the two-hour deviation with `outages.statistic_send_time.deviation`;
+it defaults to `15m` and may be set to at most `2h`.
 
 ### Example 2: Generator Activation
 1. An activated chat presses `Start Generator`

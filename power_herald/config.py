@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 load_dotenv()
 
 DEFAULT_CONFIG_PATH = os.environ.get("POWER_HERALD_CONFIG", "./config.yaml")
+DEFAULT_OUTAGE_STATISTIC_DEVIATION_SECONDS = 15 * 60
 
 
 def parse_duration(value: Any, key: str) -> int:
@@ -283,6 +284,20 @@ class Config:
             return dt.datetime.strptime(value, "%H:%M").time()
         except ValueError as error:
             raise ValueError("outages.statistic_send_time.weekly must be in HH:MM format") from error
+
+    @property
+    def outage_statistic_send_time_deviation(self) -> int:
+        value = self.get("outages.statistic_send_time.deviation", "15m")
+        deviation = parse_duration(value, "outages.statistic_send_time.deviation")
+        if deviation > 2 * 60 * 60:
+            raise ValueError(
+                "outages.statistic_send_time.deviation must not exceed two hours"
+            )
+        return deviation
+
+    @property
+    def outage_statistic_deviation(self) -> int:
+        return self.outage_statistic_send_time_deviation
 
     @property
     def logging_level(self) -> str:

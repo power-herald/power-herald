@@ -66,3 +66,49 @@ class GeneratorReminderConfigTests(unittest.TestCase):
             config_path.write_text("notifications:\n  next_scheduled_outage_reminder: invalid\n")
             with self.assertRaisesRegex(ValueError, "notifications.next_scheduled_outage_reminder"):
                 Config(str(config_path)).notifications_next_scheduled_outage_reminder
+
+
+class OutageStatisticDeviationConfigTests(unittest.TestCase):
+    def test_default_deviation_is_fifteen_minutes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "config.yaml"
+            config_path.write_text("{}")
+
+            self.assertEqual(
+                Config(str(config_path)).outage_statistic_send_time_deviation, 900
+            )
+
+    def test_deviation_can_be_configured_up_to_two_hours(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "config.yaml"
+            config_path.write_text(
+                "outages:\n"
+                "  statistic_send_time:\n"
+                "    deviation: 15m\n"
+            )
+
+            self.assertEqual(
+                Config(str(config_path)).outage_statistic_send_time_deviation, 900
+            )
+
+            config_path.write_text(
+                "outages:\n"
+                "  statistic_send_time:\n"
+                "    deviation: 2h\n"
+            )
+
+            self.assertEqual(
+                Config(str(config_path)).outage_statistic_send_time_deviation, 7200
+            )
+
+    def test_deviation_rejects_values_over_two_hours(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "config.yaml"
+            config_path.write_text(
+                "outages:\n"
+                "  statistic_send_time:\n"
+                "    deviation: 121m\n"
+            )
+
+            with self.assertRaisesRegex(ValueError, "must not exceed two hours"):
+                Config(str(config_path)).outage_statistic_send_time_deviation
